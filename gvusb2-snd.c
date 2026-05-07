@@ -16,6 +16,7 @@
 #include <linux/vmalloc.h>
 #include <sound/core.h>
 #include <sound/pcm.h>
+#include <sound/initval.h>
 
 #include "gvusb2.h"
 
@@ -25,15 +26,15 @@ MODULE_DESCRIPTION("gvusb2 sound driver");
 MODULE_AUTHOR("Isaac Lozano <109lozanoi@gmail.com>");
 MODULE_LICENSE("Dual BSD/GPL");
 
-int index;
-char *id;
-bool enable;
+static int index[SNDRV_CARDS] = SNDRV_DEFAULT_IDX;
+static char *id[SNDRV_CARDS] = SNDRV_DEFAULT_STR;
+static bool enable[SNDRV_CARDS] = SNDRV_DEFAULT_ENABLE_PNP;
 
-module_param(index, int, 0444);
+module_param_array(index, int, NULL, 0444);
 MODULE_PARM_DESC(index, "Index value for " CARD_NAME " soundcard.");
-module_param(id, charp, 0444);
+module_param_array(id, charp, NULL, 0444);
 MODULE_PARM_DESC(id, "ID string for " CARD_NAME " soundcard.");
-module_param(enable, bool, 0444);
+module_param_array(enable, bool, NULL, 0444);
 MODULE_PARM_DESC(enable, "Enable " CARD_NAME " soundcard.");
 
 static const struct usb_device_id gvusb2_id_table[] = {
@@ -258,12 +259,20 @@ static const struct snd_pcm_ops gvusb2_snd_capture_ops = {
 
 int gvusb2_snd_alsa_init(struct gvusb2_snd *dev)
 {
+	static int dev_idx;
 	int ret;
+
+	if (dev_idx >= SNDRV_CARDS)
+		return -ENODEV;
+	if (!enable[dev_idx]) {
+		dev_idx++;
+		return -ENOENT;
+	}
 
 	spin_lock_init(&dev->lock);
 	dev->hw_ptr = dev->dma_offset = dev->avail = 0;
 
-	ret = snd_card_new(&dev->intf->dev, index, id, THIS_MODULE, 0,
+	ret = snd_card_new(&dev->intf->dev, index[dev_idx], id[dev_idx], THIS_MODULE, 0,
 			&dev->card);
 	if (ret < 0)
 		return ret;
