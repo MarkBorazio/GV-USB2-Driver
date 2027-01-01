@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 [[ $EUID == 0 ]] || { echo "Run sudo bash install.sh"; exit 1; }
 name=gvusb2-ntsc
-version=0.2.0_rc1
+version=0.2.0_rc2
 src=/usr/src/$name-$version
 kernel=$(uname -r)
 if [[ ${1:-} == --kernel ]]; then
@@ -24,6 +24,14 @@ if [[ ${1:-} == --remove ]]; then
     exit
 fi
 [[ -d /lib/modules/$kernel/build ]] || { echo "Install matching headers for $kernel and restart."; exit 1; }
+if grep -qs '^CONFIG_CC_IS_CLANG=y' "/lib/modules/$kernel/build/.config"; then
+    for tool in clang ld.lld llvm-nm llvm-objcopy llvm-ar; do
+        command -v "$tool" >/dev/null || {
+            echo "Missing $tool. On CachyOS install clang, lld and llvm, then try again."
+            exit 1
+        }
+    done
+fi
 if [[ -d "$src" && ! -f "$src/.gvusb2-installed" ]]; then
     echo "$src already exists. Check your DKMS installation first."
     exit 1
@@ -35,13 +43,23 @@ if ! dkms status -m "$name" -v "$version" | grep -q "$name"; then
     dkms add "$name/$version"
 fi
 dkms install "$name/$version" -k "$kernel" || {
-    tail -80 "/var/lib/dkms/$name/$version/build/make.log" >&2
+    log="/var/lib/dkms/$name/$version/build/make.log"
+    if [[ -f "$log" ]]; then
+        echo "Build failed. Please share the following output from $log" >&2
+        tail -80 "$log" >&2
+    fi
     exit 1
 }
 modinfo -k "$kernel" gvusb2_video | grep default_fps || {
     echo "Another video driver takes priority. Check dkms status."
     exit 1
 }
+# A failed rc1 build leaves an "added" entry that DKMS retries on updates.
+# Leave built or installed copies alone, including on other kernels.
+old_status=$(dkms status -m "$name" -v 0.2.0_rc1 2>/dev/null || true)
+if [[ "$old_status" == "$name/0.2.0_rc1: added" ]]; then
+    dkms remove "$name/0.2.0_rc1" --all
+fi
 install -Dm755 fps.py /usr/local/bin/gvusb2-fps
 install -Dm755 save-fps /usr/local/libexec/gvusb2-save-fps
 install -Dm644 gvusb2-fps.desktop /usr/local/share/applications/gvusb2-fps.desktop

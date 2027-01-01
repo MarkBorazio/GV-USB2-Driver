@@ -23,7 +23,15 @@ jobs:
             pacman -Syu --needed --noconfirm dkms clang llvm lld pahole libelf xxhash
             tar --zstd -xf /headers.zst -C / usr/lib/modules
             cd /src
-            bash install.sh --kernel 7.4.0-6-cachyos
+            kernel=7.4.0-6-cachyos
+            export LLVM=1
+            bash install.sh --kernel "$kernel"
+            modinfo -k "$kernel" -F vermagic gvusb2_video | grep -F "$kernel"
+            dkms status | grep -F "gvusb2-ntsc/0.2.0_rc2" | grep installed
+            mkdir /tmp/check
+            cp *.c *.h Makefile /tmp/check/
+            make -j16 KERNELRELEASE="$kernel" -C "/lib/modules/$kernel/build" M=/tmp/check gvusb2-video.ko LLVM=1
+            test -s /tmp/check/gvusb2-video.ko
           ' 2>&1 | tee /tmp/build.log || {
             tail -30 /tmp/build.log | while read -r line; do echo "::error::$line"; done
             exit 1

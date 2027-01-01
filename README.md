@@ -4,7 +4,7 @@ If your NTSC Nintendo 64 looks smooth on the TV but stutters in OBS, this fork l
 
 The included slider changes the frame rate the driver reports to OBS. It can't change the N64's video signal or recover dropped frames. Whether it helps depends on what's causing the stutter.
 
-**[Download v0.2.0-rc.1](https://github.com/MarkBorazio/GV-USB2-Driver/releases/download/v0.2.0-rc.1/gvusb2-ntsc.zip)** · [Release notes](https://github.com/MarkBorazio/GV-USB2-Driver/releases/tag/v0.2.0-rc.1)
+**[Download v0.2.0-rc.2](https://github.com/MarkBorazio/GV-USB2-Driver/releases/download/v0.2.0-rc.2/gvusb2-ntsc.zip)** · [Release notes](https://github.com/MarkBorazio/GV-USB2-Driver/releases/tag/v0.2.0-rc.2)
 
 This prerelease passed simulated capture tests and a DKMS build on Ubuntu. It still needs testing on CachyOS with a real card.
 
@@ -17,14 +17,16 @@ These steps assume your card already works in OBS. This installer adds the video
 Open a terminal. Run `uname -r` to check your kernel. For standard CachyOS, run:
 
 ```sh
-sudo pacman -Syu --needed base-devel linux-cachyos-headers dkms python tk polkit v4l-utils
+sudo pacman -Syu --needed base-devel linux-cachyos-headers clang llvm lld pahole dkms python tk polkit v4l-utils
 ```
 
 If you use a different kernel, choose the matching headers instead. For example, use `linux-cachyos-lts-headers` with `linux-cachyos-lts`. Restart if the update installed a new kernel.
 
 ### 2. Install the driver
 
-[Download the ZIP](https://github.com/MarkBorazio/GV-USB2-Driver/releases/download/v0.2.0-rc.1/gvusb2-ntsc.zip) and extract it into a new folder. Open **gvusb2-ntsc**. You should see `install.sh` and `fps.py` together.
+If the previous install failed on CachyOS 7.4, run step 1 again to get the LLVM tools. Restart if the kernel changed. Use a fresh copy of the ZIP below. The installer removes the failed rc1 registration after a successful install if DKMS only lists it as added.
+
+[Download the ZIP](https://github.com/MarkBorazio/GV-USB2-Driver/releases/download/v0.2.0-rc.2/gvusb2-ntsc.zip) and extract it into a new folder. Open **gvusb2-ntsc**. You should see `install.sh` and `fps.py` together.
 
 Close OBS. Right-click an empty space in the folder, choose **Open Terminal Here**, and run:
 
@@ -33,6 +35,8 @@ sudo bash install.sh
 ```
 
 Wait for **Installed** and restart your computer. Keep the folder in case you want to uninstall later. DKMS keeps its own copy of the driver source and rebuilds it when you install a new kernel with matching headers.
+
+If the build fails, copy the compiler output printed at the end of the install. The full log is at `/var/lib/dkms/gvusb2-ntsc/0.2.0_rc2/build/make.log`.
 
 If the installer reports a conflict with another DKMS driver, stop there. Check `dkms status` before removing anything. Some packages also provide the audio driver.
 
