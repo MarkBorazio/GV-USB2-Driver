@@ -1,0 +1,30 @@
+name: CachyOS 7.4 LLVM
+on:
+  push:
+    branches: [master, check-cachyos]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download pinned CachyOS headers
+        run: |
+          curl --retry 3 -fsSL https://mirror.cachyos.org/repo/x86_64_v3/cachyos-v3/linux-cachyos-headers-7.4.0-6-x86_64_v3.pkg.tar.zst -o /tmp/headers.zst
+          echo "2481805f3d3f4fdf018f15c07221db10cc3421ced73cf116d52b8c4a3044cbb7  /tmp/headers.zst" | sha256sum -c -
+      - name: Build in Arch Linux
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -v /tmp/headers.zst:/headers.zst:ro archlinux:base-devel bash -eo pipefail -c '
+            pacman -Syu --needed --noconfirm dkms clang llvm lld pahole libelf xxhash
+            tar --zstd -xf /headers.zst -C / usr/lib/modules
+            cd /src
+            bash install.sh --kernel 7.4.0-6-cachyos
+          ' 2>&1 | tee /tmp/build.log || {
+            tail -30 /tmp/build.log | while read -r line; do echo "::error::$line"; done
+            exit 1
+          }

@@ -34,7 +34,10 @@ install -m 644 gvusb2-*.c gvusb2*.h Makefile dkms.conf "$src/"
 if ! dkms status -m "$name" -v "$version" | grep -q "$name"; then
     dkms add "$name/$version"
 fi
-dkms install "$name/$version" -k "$kernel"
+dkms install "$name/$version" -k "$kernel" || {
+    tail -80 "/var/lib/dkms/$name/$version/build/make.log" >&2
+    exit 1
+}
 modinfo -k "$kernel" gvusb2_video | grep default_fps || {
     echo "Another video driver takes priority. Check dkms status."
     exit 1
