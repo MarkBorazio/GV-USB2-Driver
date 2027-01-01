@@ -6,6 +6,8 @@ The included slider changes the frame rate the driver reports to OBS. It can't c
 
 ## NTSC timing test (v0.3.0-rc.2)
 
+[Download the timing test ZIP](https://github.com/MarkBorazio/GV-USB2-Driver/releases/download/v0.3.0-rc.2/gvusb2-ntsc.zip)
+
 This experimental build is for the 25 FPS diagnostic result on an NTSC console. It uses smaller USB transfers for video, reapplies the selected input and selects NTSC-M on the decoder when NTSC-M is requested. It keeps interlaced capture and the original driver clock.
 
 If you have v0.3.0-rc.1 installed, close OBS and GV-USB2 FPS, extract this ZIP into a new folder and run `sudo bash install.sh` there. Restart. You can keep your saved FPS. Select NTSC-M and the correct cable in OBS, then check for a picture before the test. To roll back, run `sudo bash install.sh --remove` here and reinstall the [previous build](https://github.com/MarkBorazio/GV-USB2-Driver/releases/download/v0.3.0-rc.1/gvusb2-ntsc.zip). Removing the app clears its saved default.
