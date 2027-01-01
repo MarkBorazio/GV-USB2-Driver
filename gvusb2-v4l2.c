@@ -33,6 +33,11 @@ struct i2c_regval {
 	u8 val;
 };
 
+/* Read once at device registration, including after USB reconnects. */
+static unsigned int default_fps;
+module_param(default_fps, uint, 0644);
+MODULE_PARM_DESC(default_fps, "Initial output FPS x100000, zero uses TV standard");
+
 static bool progressive_240p;
 module_param(progressive_240p, bool, 0444);
 MODULE_PARM_DESC(progressive_240p, "Capture each 525-line field as a 240p frame");
@@ -595,6 +600,8 @@ static struct i2c_board_info gvusb2_tw9910_i2c_board_info = {
 
 int gvusb2_v4l2_register(struct gvusb2_vid *dev)
 {
+	struct v4l2_ctrl_config fps = gvusb2_ctrl_fps;
+	unsigned int saved = READ_ONCE(default_fps);
 	int i;
 	int ret;
 
@@ -631,7 +638,9 @@ int gvusb2_v4l2_register(struct gvusb2_vid *dev)
 	dev->v4l2_dev.ctrl_handler = &dev->ctrl_handler;
 
 	/* register controls */
-	v4l2_ctrl_new_custom(&dev->ctrl_handler, &gvusb2_ctrl_fps, NULL);
+	if (saved >= 100000 && saved <= fps.max)
+		fps.def = saved;
+	v4l2_ctrl_new_custom(&dev->ctrl_handler, &fps, NULL);
 	v4l2_ctrl_new_std(&dev->ctrl_handler, &gvusb2_ctrl_ops,
 		V4L2_CID_BRIGHTNESS, 0, 255, 1, 128);
 	v4l2_ctrl_new_std(&dev->ctrl_handler, &gvusb2_ctrl_ops,

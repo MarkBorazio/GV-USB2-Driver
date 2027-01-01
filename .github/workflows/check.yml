@@ -1,0 +1,26 @@
+name: Linux video driver check
+on:
+  push:
+    branches: [master]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sh test-fields.sh
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends dkms linux-headers-generic python3-tk
+          kernel=$(ls /lib/modules | grep generic | sort -V | tail -1)
+          sudo dkms add .
+          sudo dkms build gvusb2-ntsc/0.2.0_rc1 -k "$kernel" || {
+            sudo cat /var/lib/dkms/gvusb2-ntsc/*/build/make.log
+            exit 1
+          }
+          sudo dkms install gvusb2-ntsc/0.2.0_rc1 -k "$kernel"
+          modinfo -k "$kernel" gvusb2_video | grep default_fps
