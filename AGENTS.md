@@ -4,7 +4,9 @@
 
 The goal is smooth NTSC Nintendo 64 capture on CachyOS with OBS **Yadif 2x enabled**. The same console and card reportedly look smooth on Windows at 59.94 FPS. Use that as the comparison. Keep the current audio driver, input cable and field order unchanged unless testing one of them deliberately.
 
-**First task on the capture PC:** measure the installed driver before editing code. The timing changes in [v0.3.0-rc.2](https://github.com/MarkBorazio/GV-USB2-Driver/releases/tag/v0.3.0-rc.2) passed build and simulated tests. At handoff, no live result from that version was available. Start with the hardware test below. If the user already supplied a newer report, analyse that first.
+**First task:** For intermittent hitches with OBS open, use [the five-minute live test](README.md#test-while-playing-in-obs-v040-rc1). Analyse an existing live report first. Do not start the exclusive 30-second test while OBS is using the device.
+
+The rc.2 hardware test measured 29.91298 captured FPS, 1793 fields, zero USB errors and no long intervals in 30 seconds. Motion was present. A remaining hitch was reported roughly every 30 seconds in OBS. Correlate user marks, frame gaps, USB callback gaps and CPU samples. OBS log counters are aggregate only. The live monitor in gvusb2_monitor.py leaves buffer ownership with OBS. Run `python3 -B test-monitor.py` for the simulated five-minute test.
 
 Read [README.md](README.md) for installation and rollback. Use a checkout of the fork's current `master`. Check `git status -sb`, `git log -1 --oneline` and `git remote -v`. In a fresh clone, remote names may differ. The working fork is `MarkBorazio/GV-USB2-Driver`. The original project is `Isaac-Lozano/GV-USB2-Driver`.
 
@@ -16,7 +18,7 @@ Read [README.md](README.md) for installation and rollback. Use a checkout of the
 - Of 748 frame intervals, 561 rounded to 32 ms and 187 to 64 ms. Every fourth interval was long. Simulating 40 ms frames processed in 32 ms batches reproduced those counts. This explains a possible source of timestamp jitter. It does **not** explain why the average was 25 FPS.
 - The separate Messenger clip was 59.94 FPS with periodic holds roughly 0.75 seconds apart. It may have been transcoded. Don't equate those holds with the diagnostic's 160 ms cycle. Prefer an original OBS recording for comparison.
 
-## Run a hardware test
+## Run the separate 30-second hardware test with OBS closed
 
 1. Check the running kernel and devices. Use the actual GV-USB2 node from the list. If none is present, report what is missing. Don't guess a device number.
 

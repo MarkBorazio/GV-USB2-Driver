@@ -4,18 +4,29 @@ If your NTSC Nintendo 64 looks smooth on the TV but stutters in OBS, this fork l
 
 The included slider changes the frame rate the driver reports to OBS. It can't change the N64's video signal or recover dropped frames. Whether it helps depends on what's causing the stutter.
 
-## NTSC timing test (v0.3.0-rc.2)
+## Test while playing in OBS (v0.4.0-rc.1)
 
-[Download the timing test ZIP](https://github.com/MarkBorazio/GV-USB2-Driver/releases/download/v0.3.0-rc.2/gvusb2-ntsc.zip)
+**[Download the ZIP](https://github.com/MarkBorazio/GV-USB2-Driver/releases/download/v0.4.0-rc.1/gvusb2-ntsc.zip)**
 
-This experimental build is for the 25 FPS diagnostic result on an NTSC console. It uses smaller USB transfers for video, reapplies the selected input and selects NTSC-M on the decoder when NTSC-M is requested. It keeps interlaced capture and the original driver clock.
+Upgrading from v0.3.0-rc.2? Close OBS and GV-USB2 FPS. Extract the ZIP into a fresh folder, open a terminal there and run `sudo bash install.sh`. Restart. The installer upgrades the running kernel's driver and keeps your saved FPS. For a first install, [start here](#install-once-on-cachyos).
 
-If you have v0.3.0-rc.1 installed, close OBS and GV-USB2 FPS, extract this ZIP into a new folder and run `sudo bash install.sh` there. Restart. You can keep your saved FPS. Select NTSC-M and the correct cable in OBS, then check for a picture before the test. To roll back, run `sudo bash install.sh --remove` here and reinstall the [previous build](https://github.com/MarkBorazio/GV-USB2-Driver/releases/download/v0.3.0-rc.1/gvusb2-ntsc.zip). Removing the app clears its saved default.
+1. Open OBS, check that the game is visible and keep the settings you normally use. Leave Yadif 2x enabled.
+2. Start a local recording in OBS if you want recording statistics. You can also test preview only.
+3. Open **GV-USB2 FPS**, select your card and click **Run diagnostics with OBS (5 minutes)**.
+4. Click **OK** and play normally. If you notice a hitch, click **Mark stutter** when convenient. The test also flags long intervals automatically.
+5. When the five minutes end, stop any OBS recording and wait for it to finish saving. Leave OBS open and click **OK** in the test window.
+6. Send just the **GV-USB2-live-….txt** file from your home folder. No screenshots or video are needed for the first pass.
+
+**What gets saved:** frame timestamps, USB callback timing, counter changes, system and OBS CPU use, manual marks and selected numbers from the local OBS log. No video, audio, scene names, raw logs or automatic uploads. Any recording you start in OBS stays in your usual recording folder.
+
+The monitor reads a short history from the driver every half second. It never requests a second stream. It flags frame intervals above 1.5 times the median and USB callback gaps above 4 ms. These are clues, not proof of a visible stutter. Unread samples mean the monitor fell behind. The OBS CPU figure counts 100% per core and excludes separate processes. The system figure covers all cores. Neither isolates driver CPU cost.
+
+OBS log statistics depend on the OBS version and what was recorded. They are session totals, not timestamps for individual rendering or encoding delays. If they are missing, the rest of the test still works. If the stream stops or restarts, the app saves a partial report.
 
 ## Run a 30-second stutter test
 
 1. Check that the console picture is visible in OBS, then close OBS completely. Leave the N64 on.
-2. Open **GV-USB2 FPS**, select your card and click **Run diagnostics (30 seconds)**.
+2. Open **GV-USB2 FPS**, select your card and click **Test card with OBS closed (30 seconds)**.
 3. Click **OK** and keep moving through the game for 30 seconds. Try a steady camera pan or run in a circle. Avoid menus and loading screens.
 4. Open your home folder. Send the **GV-USB2-report-….txt** file shown in the completion message. Nothing uploads automatically.
 
@@ -58,7 +69,7 @@ sudo bash install.sh
 
 Wait for **Installed** and restart your computer. Keep the folder in case you want to uninstall later. DKMS keeps its own copy of the driver source and rebuilds it when you install a new kernel with matching headers.
 
-If the build fails, copy the compiler output printed at the end of the install. The full log is at `/var/lib/dkms/gvusb2-ntsc/0.3.0_rc2/build/make.log`.
+If the build fails, copy the compiler output printed at the end of the install. The full log is at `/var/lib/dkms/gvusb2-ntsc/0.4.0_rc1/build/make.log`.
 
 If the installer reports a conflict with another DKMS driver, stop there. Check `dkms status` before removing anything. Some packages also provide the audio driver.
 

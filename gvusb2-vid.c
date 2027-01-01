@@ -51,6 +51,39 @@ struct gvusb2_vb *gvusb2_vid_next_buffer(struct gvusb2_vid *dev)
 	return buf;
 }
 
+static void gvusb2_note_usb(struct gvusb2_vid *dev)
+{
+	unsigned long flags;
+	u64 now;
+
+	spin_lock_irqsave(&dev->timing_lock, flags);
+	now = ktime_get_ns();
+	if (dev->last_usb_ns) {
+		u64 us = div_u64(now - dev->last_usb_ns, 1000);
+
+		if (us > dev->max_usb_us)
+			dev->max_usb_us = min_t(u64, us, U32_MAX);
+	}
+	dev->last_usb_ns = now;
+	dev->completions++;
+	spin_unlock_irqrestore(&dev->timing_lock, flags);
+}
+
+static void gvusb2_note_frame(struct gvusb2_vid *dev, u64 ns)
+{
+	unsigned long flags;
+	struct gvusb2_sample *sample;
+
+	spin_lock_irqsave(&dev->timing_lock, flags);
+	sample = &dev->history[dev->frames++ % GVUSB2_HISTORY];
+	sample->ns = ns;
+	sample->max_usb_us = dev->max_usb_us;
+	sample->completions = dev->completions;
+	dev->max_usb_us = 0;
+	dev->completions = 0;
+	spin_unlock_irqrestore(&dev->timing_lock, flags);
+}
+
 static inline
 void gvusb2_vid_copy_video(struct gvusb2_vid *dev, u8 *buf, int len)
 {
@@ -115,6 +148,7 @@ static inline void gvusb2_vid_submit_video_buffer(struct gvusb2_vid *dev)
 	vb->vb.sequence = dev->sequence++;
 	vb->vb.field = progressive ? V4L2_FIELD_NONE : V4L2_FIELD_INTERLACED;
 	vb->vb.vb2_buf.timestamp = ktime_get_ns();
+	gvusb2_note_frame(dev, vb->vb.vb2_buf.timestamp);
 	vb2_buffer_done(&vb->vb.vb2_buf, state);
 
 	dev->current_buf = NULL;
@@ -229,6 +263,7 @@ static void gvusb2_vid_isoc_irq(struct urb *urb)
 		return;
 	}
 
+	gvusb2_note_usb(dev);
 	gvusb2_vid_process_isoc(dev, urb);
 
 	for (i = 0; i < urb->number_of_packets; i++) {
@@ -493,6 +528,8 @@ int gvusb2_vid_probe(struct usb_interface *intf, const struct usb_device_id *id)
 	if (dev == NULL)
 		return -ENOMEM;
 
+	spin_lock_init(&dev->timing_lock);
+
 	/* initialize gvusb2 core stuff */
 	ret = gvusb2_init(&dev->gv, udev);
 	if (ret < 0)
@@ -601,8 +638,39 @@ static ssize_t gvusb2_stats_show(struct device *device,
 		READ_ONCE(dev->decoder_input));
 }
 static DEVICE_ATTR_RO(gvusb2_stats);
+static ssize_t gvusb2_timing_show(struct device *device,
+				  struct device_attribute *attr, char *buf)
+{
+	struct gvusb2_vid *dev = usb_get_intfdata(to_usb_interface(device));
+	struct gvusb2_sample samples[GVUSB2_HISTORY];
+	unsigned long flags;
+	u64 frames, i;
+	u32 stream;
+	bool active;
+	ssize_t len;
+
+	if (!dev)
+		return -ENODEV;
+	spin_lock_irqsave(&dev->timing_lock, flags);
+	frames = dev->frames;
+	stream = dev->stream_id;
+	active = dev->streaming;
+	memcpy(samples, dev->history, sizeof(samples));
+	spin_unlock_irqrestore(&dev->timing_lock, flags);
+
+	len = sysfs_emit(buf, "%u %d %llu\n", stream, active, frames);
+	for (i = frames - min_t(u64, frames, GVUSB2_HISTORY); i < frames; i++) {
+		struct gvusb2_sample *s = &samples[i % GVUSB2_HISTORY];
+
+		len += sysfs_emit_at(buf, len, "%llu %u %u\n", s->ns,
+				     s->max_usb_us, s->completions);
+	}
+	return len;
+}
+static DEVICE_ATTR_RO(gvusb2_timing);
+
 static struct attribute *gvusb2_attrs[] = {
-	&dev_attr_gvusb2_stats.attr, NULL
+	&dev_attr_gvusb2_stats.attr, &dev_attr_gvusb2_timing.attr, NULL
 };
 ATTRIBUTE_GROUPS(gvusb2);
 

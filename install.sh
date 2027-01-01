@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 [[ $EUID == 0 ]] || { echo "Run sudo bash install.sh"; exit 1; }
 name=gvusb2-ntsc
-version=0.3.0_rc2
+version=0.4.0_rc1
 src=/usr/src/$name-$version
 kernel=$(uname -r)
 if [[ ${1:-} == --kernel ]]; then
@@ -14,7 +14,7 @@ if [[ ${1:-} == --remove ]]; then
     if dkms status -m "$name" -v "$version" | grep -q "$name"; then
         dkms remove "$name/$version" --all
     fi
-    rm -f /usr/local/libexec/gvusb2-capture /etc/modprobe.d/gvusb2-ntsc.conf /usr/local/bin/gvusb2-fps \
+    rm -f /usr/local/libexec/gvusb2_monitor.py /usr/local/libexec/gvusb2-capture /etc/modprobe.d/gvusb2-ntsc.conf /usr/local/bin/gvusb2-fps \
         /usr/local/libexec/gvusb2-save-fps /usr/local/share/applications/gvusb2-fps.desktop
     if [[ -f "$src/.gvusb2-installed" ]]; then
         rm -f "$src"/{gvusb2-*.c,gvusb2*.h,Makefile,dkms.conf,.gvusb2-installed}
@@ -54,7 +54,7 @@ dkms build "$name/$version" -k "$kernel" || {
     exit 1
 }
 # Keep the previous module available until the new build succeeds.
-old="$name/0.3.0_rc1"
+old="$name/0.3.0_rc2"
 replacing=no
 if dkms status "$old" -k "$kernel" 2>/dev/null | grep -q ': installed'; then
     dkms uninstall "$old" -k "$kernel"
@@ -80,6 +80,7 @@ if [[ "$old_status" == "$name/0.2.0_rc1: added" ]]; then
     dkms remove "$name/0.2.0_rc1" --all
 fi
 install -Dm755 "$tmp/capture" /usr/local/libexec/gvusb2-capture
+install -Dm644 gvusb2_monitor.py /usr/local/libexec/gvusb2_monitor.py
 install -Dm755 fps.py /usr/local/bin/gvusb2-fps
 install -Dm755 save-fps /usr/local/libexec/gvusb2-save-fps
 install -Dm644 gvusb2-fps.desktop /usr/local/share/applications/gvusb2-fps.desktop

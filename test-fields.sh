@@ -17,6 +17,7 @@ typedef unsigned u32;
 #define V4L2_FIELD_NONE 1
 #define V4L2_FIELD_INTERLACED 4
 #define dev_warn(...) assert(0)
+#define gvusb2_note_frame(dev, ns) ((void)0)
 #define ktime_get_ns() 0
 enum vb2_buffer_state { VB2_BUF_STATE_DONE, VB2_BUF_STATE_ERROR };
 struct v4l2_fract { unsigned numerator, denominator; };

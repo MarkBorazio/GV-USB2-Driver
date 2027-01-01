@@ -265,6 +265,14 @@ static int gvusb2_vb2_start_streaming(struct vb2_queue *vb2q,
 	/* probably don't need to set no VBI */
 	gvusb2_write_reg(&dev->gv, 0x0103, 0x00);
 
+	spin_lock_irq(&dev->timing_lock);
+	dev->frames = 0;
+	dev->last_usb_ns = 0;
+	dev->max_usb_us = 0;
+	dev->completions = 0;
+	dev->stream_id++;
+	spin_unlock_irq(&dev->timing_lock);
+
 	/* submit urbs */
 	ret = gvusb2_vid_submit_urbs(dev);
 	if (ret < 0) {
@@ -272,6 +280,10 @@ static int gvusb2_vb2_start_streaming(struct vb2_queue *vb2q,
 		gvusb2_write_reg(&dev->gv, 0x0100, 0x33);
 		goto fail;
 	}
+
+	spin_lock_irq(&dev->timing_lock);
+	dev->streaming = true;
+	spin_unlock_irq(&dev->timing_lock);
 
 	/* stop mutex */
 	mutex_unlock(&dev->v4l2_lock);
@@ -295,6 +307,10 @@ static void gvusb2_vb2_stop_streaming(struct vb2_queue *vb2q)
 
 	/* cancel urbs */
 	gvusb2_vid_cancel_urbs(dev);
+
+	spin_lock_irq(&dev->timing_lock);
+	dev->streaming = false;
+	spin_unlock_irq(&dev->timing_lock);
 
 	/* Snapshot the live decoder before stopping its output. */
 	if (dev->gv.udev) {

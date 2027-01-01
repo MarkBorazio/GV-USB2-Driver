@@ -6,6 +6,11 @@ import platform
 import statistics
 import tempfile
 import time
+import sys
+if sys.flags.isolated:
+    script = Path(__file__).resolve()
+    sys.path.insert(0, "/usr/local/libexec" if script.name == "gvusb2-fps" else str(script.parent))
+import gvusb2_monitor as monitor
 from tkinter import messagebox
 import subprocess
 import tkinter as tk
@@ -54,7 +59,7 @@ def summarize(data, stats):
     if not lines:
         raise ValueError("No capture data")
     rows = [line.split(",") for line in lines[1:]]
-    report = ["GV-USB2 diagnostics v0.3.0-rc.2 | 30 s | " + platform.release(), lines[0],
+    report = ["GV-USB2 diagnostics v0.4.0-rc.1 | 30 s | " + platform.release(), lines[0],
               "Driver counters: " + stats.strip(), f"Captured buffers: {len(rows)}"]
     if len(rows) >= 2:
         for col, name in [(1, "Driver"), (2, "Application")]:
@@ -207,7 +212,7 @@ def main():
             status.set(str(error))
             return
         start = time.monotonic()
-        widgets = [device, refresh_button, run, *actions.winfo_children()]
+        widgets = [device, refresh_button, live, run, *actions.winfo_children()]
         for widget in widgets:
             widget.state(["disabled"])
         entry.unbind("<Return>")
@@ -253,8 +258,95 @@ def main():
 
         tick()
 
-    run = ttk.Button(box, text="Run diagnostics (30 seconds)", command=diagnose)
-    run.grid(row=8, columnspan=2, pady=(14, 0))
+    def start_live():
+        path = device.get()
+        if not path:
+            status.set("Select a GV-USB2 first.")
+            return
+        if not messagebox.askokcancel("Five-minute OBS test",
+                "Keep gameplay visible in OBS. Start a local recording in OBS for extra lag stats, "
+                "or use preview only. Click OK and play normally.\n\n"
+                "This test reads driver timing, CPU use and numeric OBS log stats. "
+                "It saves one text file locally. Nothing is uploaded."):
+            return
+        try:
+            session = monitor.Monitor(path, read(path))
+        except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
+            messagebox.showerror("Cannot start diagnostics", str(error))
+            return
+        popup = tk.Toplevel(root)
+        popup.title("GV-USB2 live diagnostics")
+        panel = ttk.Frame(popup, padding=18)
+        panel.pack()
+        popup.transient(root)
+        popup.grab_set()
+        remaining = tk.StringVar()
+        detail = tk.StringVar(value="Leave OBS open and play normally.")
+        ttk.Label(panel, textvariable=remaining, font=("Sans", 18, "bold")).pack()
+        bar = ttk.Progressbar(panel, length=380, maximum=monitor.DURATION)
+        bar.pack(pady=12)
+        ttk.Label(panel, textvariable=detail, wraplength=390).pack()
+        job = None
+        finished = False
+
+        def mark():
+            session.markers.append(time.monotonic()-session.start)
+            detail.set(f"Stutter marked at {session.markers[-1]:.1f} s. Keep playing.")
+
+        def finish(reason):
+            nonlocal finished
+            if finished:
+                return
+            finished = True
+            if job is not None:
+                popup.after_cancel(job)
+            mark_button.state(["disabled"])
+            stop.state(["disabled"])
+            remaining.set("Capture complete" if reason == "complete" else "Partial test")
+            detail.set("Saving report…")
+            if reason == "complete":
+                messagebox.showinfo("Finish the test",
+                    "If you recorded in OBS, stop recording now and wait for OBS to finish saving. "
+                    "Leave OBS open, then click OK to include available recording stats.", parent=popup)
+            try:
+                report = session.report(reason)
+                with tempfile.NamedTemporaryFile(mode="w", dir=Path.home(),
+                        prefix="GV-USB2-live-", suffix=".txt", delete=False) as output:
+                    output.write(report)
+                status.set(f"Report saved to {output.name}")
+                messagebox.showinfo("Report saved",
+                    f"{reason.capitalize()}. Send this file from your home folder:\n{output.name}", parent=popup)
+            except OSError as error:
+                messagebox.showerror("Cannot save report", str(error), parent=popup)
+            finally:
+                popup.destroy()
+
+        def tick():
+            nonlocal job
+            try:
+                session.sample()
+            except (OSError, ValueError, IndexError, RuntimeError, KeyError) as error:
+                finish(str(error) if isinstance(error, RuntimeError) else "Driver data unavailable")
+                return
+            left = max(0, monitor.DURATION-int(session.elapsed))
+            remaining.set(f"{left//60}:{left%60:02d} remaining")
+            bar["value"] = session.elapsed
+            if session.elapsed >= monitor.DURATION:
+                finish("complete")
+            else:
+                job = popup.after(500, tick)
+
+        mark_button = ttk.Button(panel, text="Mark stutter", command=mark)
+        mark_button.pack(pady=10)
+        stop = ttk.Button(panel, text="Stop and save", command=lambda: finish("stopped early"))
+        stop.pack()
+        popup.protocol("WM_DELETE_WINDOW", stop.invoke)
+        tick()
+
+    live = ttk.Button(box, text="Run diagnostics with OBS (5 minutes)", command=start_live)
+    live.grid(row=8, columnspan=2, pady=(14, 0))
+    run = ttk.Button(box, text="Test card with OBS closed (30 seconds)", command=diagnose)
+    run.grid(row=9, columnspan=2, pady=(6, 0))
     refresh()
     root.mainloop()
 

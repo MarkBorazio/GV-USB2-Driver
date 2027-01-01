@@ -42,7 +42,20 @@ struct gvusb2_vb {
 #define GVUSB2_VIDEO_PACKETS 16
 #define GVUSB2_VIDEO_URBS 8
 
+/* Only timing metadata. A snapshot fits a single sysfs page. */
+#define GVUSB2_HISTORY 64
+struct gvusb2_sample {
+	u64 ns;
+	u32 max_usb_us;
+	u32 completions;
+};
+
 struct gvusb2_vid {
+	spinlock_t timing_lock;
+	struct gvusb2_sample history[GVUSB2_HISTORY];
+	u64 last_usb_ns, frames;
+	u32 max_usb_us, completions, stream_id;
+	bool streaming;
 	/* core data */
 	struct gvusb2_dev gv;
 
