@@ -184,6 +184,15 @@ static int gvusb2_vb2_start_streaming(struct vb2_queue *vb2q,
 
 	/* set seq to 0 */
 	dev->sequence = 0;
+	dev->counter_valid = false;
+	atomic_set(&dev->iso_errors, 0);
+	atomic_set(&dev->urb_errors, 0);
+	atomic_set(&dev->counter_gaps, 0);
+	atomic_set(&dev->short_packets, 0);
+	atomic_set(&dev->fields, 0);
+	atomic_set(&dev->odd_fields, 0);
+	atomic_set(&dev->no_buffer, 0);
+	atomic_set(&dev->overflows, 0);
 
 	/* set cropping */
 	reg_07 = i2c_smbus_read_byte_data(&dev->i2c_client, 0x07);

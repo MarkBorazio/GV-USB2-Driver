@@ -27,7 +27,7 @@ jobs:
             export LLVM=1
             bash install.sh --kernel "$kernel"
             modinfo -k "$kernel" -F vermagic gvusb2_video | grep -F "$kernel"
-            dkms status | grep -F "gvusb2-ntsc/0.2.0_rc2" | grep installed
+            dkms status | grep -F "gvusb2-ntsc/0.3.0_rc1" | grep installed
             mkdir /tmp/check
             cp *.c *.h Makefile /tmp/check/
             make -j16 KERNELRELEASE="$kernel" -C "/lib/modules/$kernel/build" M=/tmp/check gvusb2-video.ko LLVM=1

@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 [[ $EUID == 0 ]] || { echo "Run sudo bash install.sh"; exit 1; }
 name=gvusb2-ntsc
-version=0.2.0_rc2
+version=0.3.0_rc1
 src=/usr/src/$name-$version
 kernel=$(uname -r)
 if [[ ${1:-} == --kernel ]]; then
@@ -14,7 +14,7 @@ if [[ ${1:-} == --remove ]]; then
     if dkms status -m "$name" -v "$version" | grep -q "$name"; then
         dkms remove "$name/$version" --all
     fi
-    rm -f /etc/modprobe.d/gvusb2-ntsc.conf /usr/local/bin/gvusb2-fps \
+    rm -f /usr/local/libexec/gvusb2-capture /etc/modprobe.d/gvusb2-ntsc.conf /usr/local/bin/gvusb2-fps \
         /usr/local/libexec/gvusb2-save-fps /usr/local/share/applications/gvusb2-fps.desktop
     if [[ -f "$src/.gvusb2-installed" ]]; then
         rm -f "$src"/{gvusb2-*.c,gvusb2*.h,Makefile,dkms.conf,.gvusb2-installed}
@@ -36,13 +36,16 @@ if [[ -d "$src" && ! -f "$src/.gvusb2-installed" ]]; then
     echo "$src already exists. Check your DKMS installation first."
     exit 1
 fi
+tmp=$(mktemp -d)
+trap 'rm -f "$tmp/capture"; rmdir "$tmp"' EXIT
+cc -Wall -Wextra -O2 capture.c -o "$tmp/capture"
 install -d "$src"
 touch "$src/.gvusb2-installed"
 install -m 644 gvusb2-*.c gvusb2*.h Makefile dkms.conf "$src/"
 if ! dkms status -m "$name" -v "$version" | grep -q "$name"; then
     dkms add "$name/$version"
 fi
-dkms install "$name/$version" -k "$kernel" || {
+dkms build "$name/$version" -k "$kernel" || {
     log="/var/lib/dkms/$name/$version/build/make.log"
     if [[ -f "$log" ]]; then
         echo "Build failed. Please share the following output from $log" >&2
@@ -50,6 +53,22 @@ dkms install "$name/$version" -k "$kernel" || {
     fi
     exit 1
 }
+# Keep the previous module available until the new build succeeds.
+old="$name/0.2.0_rc2"
+replacing=no
+if dkms status "$old" -k "$kernel" 2>/dev/null | grep -q ': installed'; then
+    dkms uninstall "$old" -k "$kernel"
+    replacing=yes
+fi
+if ! dkms install "$name/$version" -k "$kernel"; then
+    if [[ $replacing == yes ]]; then
+        dkms install "$old" -k "$kernel"
+    fi
+    exit 1
+fi
+if [[ $replacing == yes ]]; then
+    dkms remove "$old" -k "$kernel"
+fi
 modinfo -k "$kernel" gvusb2_video | grep default_fps || {
     echo "Another video driver takes priority. Check dkms status."
     exit 1
@@ -60,6 +79,7 @@ old_status=$(dkms status -m "$name" -v 0.2.0_rc1 2>/dev/null || true)
 if [[ "$old_status" == "$name/0.2.0_rc1: added" ]]; then
     dkms remove "$name/0.2.0_rc1" --all
 fi
+install -Dm755 "$tmp/capture" /usr/local/libexec/gvusb2-capture
 install -Dm755 fps.py /usr/local/bin/gvusb2-fps
 install -Dm755 save-fps /usr/local/libexec/gvusb2-save-fps
 install -Dm644 gvusb2-fps.desktop /usr/local/share/applications/gvusb2-fps.desktop

@@ -2,6 +2,11 @@
 """GV-USB2 reported frame rate control for Linux."""
 from pathlib import Path
 import glob
+import platform
+import statistics
+import tempfile
+import time
+from tkinter import messagebox
 import subprocess
 import tkinter as tk
 from tkinter import ttk
@@ -39,6 +44,53 @@ def persist(rate):
     result = subprocess.run(["pkexec", HELPER, str(rate)], capture_output=True, text=True)
     if result.returncode:
         raise RuntimeError(result.stderr.strip() or "Save cancelled. Default unchanged.")
+
+
+CAPTURE = "/usr/local/libexec/gvusb2-capture"
+
+
+def summarize(data, stats):
+    lines = data.splitlines()
+    if not lines:
+        raise ValueError("No capture data")
+    rows = [line.split(",") for line in lines[1:]]
+    report = ["GV-USB2 diagnostics v0.3.0-rc.1 | 30 s | " + platform.release(), lines[0],
+              "Driver counters: " + stats.strip(), f"Captured buffers: {len(rows)}"]
+    if len(rows) >= 2:
+        for col, name in [(1, "Driver"), (2, "Application")]:
+            times = [int(row[col]) / 1000 for row in rows]
+            intervals = sorted(b - a for a, b in zip(times, times[1:]))
+            mid = statistics.median(intervals)
+            span = times[-1] - times[0]
+            fps = 1000 * len(intervals) / span if span > 0 else 0
+            report.append(f"{name}: {fps:.5f} FPS between first and last frame, "
+                          f"intervals (ms) min {min(intervals):.3f}, median {mid:.3f}, "
+                          f"p95 {intervals[int(.95 * (len(intervals)-1))]:.3f}, "
+                          f"max {max(intervals):.3f}, >1.5x median {sum(x > 1.5*mid for x in intervals)}")
+        seq = [int(row[0]) for row in rows]
+        gaps = sum(max(0, b-a-1) for a, b in zip(seq, seq[1:]))
+        report.extend([f"Missing sequence numbers: {gaps}",
+                       f"Flagged or short buffers: {sum(int(r[3]) for r in rows)}",
+                       f"Exact consecutive repeats: {sum(r[4] == '1' for r in rows)}",
+                       f"Low motion pairs (mean luma change < 2): {sum(0 <= float(r[5]) < 2 for r in rows)}"])
+    else:
+        report.append("Too few frames to measure timing. Check the console and video input.")
+    report.extend(["Sequence numbers count submitted buffers only. Long intervals and repeats",
+                   "can occur without dropped frames. Low motion includes still scenes.",
+                   "Field counters count status packets. Counter gaps count mismatches, not lost frames.",
+                   "Times are microseconds since stream start. -1 means no valid comparison.",
+                   "sequence,driver_us,application_us,buffer_error,exact_repeat,mean_luma_change"])
+    return "\n".join(report + lines[1:]) + "\n"
+
+
+def counters(device):
+    folder = (Path("/sys/class/video4linux") / Path(device).name / "device").resolve()
+    for parent in (folder, *folder.parents):
+        try:
+            return (parent / "gvusb2_stats").read_text()
+        except OSError:
+            continue
+    return "unavailable (check driver version and restart)"
 
 
 def main():
@@ -127,7 +179,8 @@ def main():
 
     device.bind("<<ComboboxSelected>>", lambda event: update())
     entry.bind("<Return>", lambda event: apply())
-    ttk.Button(box, text="Refresh", command=refresh).grid(row=0, column=1)
+    refresh_button = ttk.Button(box, text="Refresh", command=refresh)
+    refresh_button.grid(row=0, column=1)
     actions = ttk.Frame(box)
     actions.grid(row=4, columnspan=2)
     ttk.Button(actions, text="Apply FPS", command=apply).pack(side="left")
@@ -138,6 +191,70 @@ def main():
         row=5, columnspan=2, pady=(16, 4), sticky="w")
     ttk.Label(box, text="Interlaced capture reports half this rate for OBS Yadif 2x.").grid(
         row=6, columnspan=2, sticky="w")
+    def diagnose():
+        path = device.get()
+        if not path:
+            status.set("Select a GV-USB2 first.")
+            return
+        if not messagebox.askokcancel("Run diagnostics",
+                "Close OBS and turn on the console. Keep the game moving for 30 seconds. "
+                "Only numbers are saved. No video or audio is recorded."):
+            return
+        try:
+            data = tempfile.TemporaryFile(mode="w+")
+            proc = subprocess.Popen([CAPTURE, path], stdout=data, stderr=subprocess.PIPE, text=True)
+        except OSError as error:
+            status.set(str(error))
+            return
+        start = time.monotonic()
+        widgets = [device, refresh_button, run, *actions.winfo_children()]
+        for widget in widgets:
+            widget.state(["disabled"])
+        entry.unbind("<Return>")
+
+        def cancel():
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait()
+            data.close()
+            root.destroy()
+
+        root.protocol("WM_DELETE_WINDOW", cancel)
+
+        def tick():
+            elapsed = time.monotonic() - start
+            if proc.poll() is None and elapsed < 38:
+                status.set(f"Keep playing… {max(0, 30-int(elapsed))} seconds left")
+                root.after(250, tick)
+                return
+            try:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait()
+                    raise RuntimeError("Capture timed out. Check the console and USB connection.")
+                if proc.returncode:
+                    raise RuntimeError("Close OBS and check the card. " + proc.stderr.read().strip())
+                data.seek(0)
+                report = summarize(data.read(), counters(path))
+                with tempfile.NamedTemporaryFile(mode="w", dir=Path.home(),
+                        prefix="GV-USB2-report-", suffix=".txt", delete=False) as output:
+                    output.write(report)
+                status.set(f"Report saved to {output.name}")
+                messagebox.showinfo("Diagnostics complete", f"Share this file from your home folder:\n{output.name}")
+            except (OSError, RuntimeError, ValueError) as error:
+                status.set(str(error))
+            finally:
+                data.close()
+                proc.stderr.close()
+                for widget in widgets:
+                    widget.state(["!disabled"])
+                entry.bind("<Return>", lambda event: apply())
+                root.protocol("WM_DELETE_WINDOW", root.destroy)
+
+        tick()
+
+    run = ttk.Button(box, text="Run diagnostics (30 seconds)", command=diagnose)
+    run.grid(row=8, columnspan=2, pady=(14, 0))
     refresh()
     root.mainloop()
 

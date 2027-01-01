@@ -11,6 +11,7 @@ cat <<'C'
 #include <stdint.h>
 typedef uint8_t u8;
 typedef unsigned u32;
+#define atomic_inc(x) (++*(x))
 #define READ_ONCE(x) (x)
 #define V4L2_STD_525_60 1
 #define V4L2_FIELD_NONE 1
@@ -28,7 +29,7 @@ struct gvusb2_vb {
  int line_pos, buf_pos, field;
  struct { unsigned sequence, field; struct buffer vb2_buf; } vb;
 };
-struct gvusb2_vid { int standard, sequence; unsigned fps_override; struct gvusb2_vb *current_buf; };
+struct gvusb2_vid { int standard, sequence, overflows; unsigned fps_override; struct gvusb2_vb *current_buf; };
 static bool progressive_240p;
 void get_resolution(struct gvusb2_vid *, int *, int *);
 static u8 pixels[720*576*2], input[720*240*2];

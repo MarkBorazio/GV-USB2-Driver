@@ -72,6 +72,7 @@ void gvusb2_vid_copy_video(struct gvusb2_vid *dev, u8 *buf, int len)
 			len_to_copy = bytes_left_in_line;
 
 		if (vb->buf_pos + len_to_copy > buffer_len) {
+			atomic_inc(&dev->overflows);
 			dev_warn(&dev->intf->dev,
 				"buffer overflow detected.\n");
 
@@ -153,21 +154,31 @@ static inline
 void gvusb2_vid_process_data(struct gvusb2_vid *dev, u8 *buf, int len)
 {
 	if (len < 4) {
+		if (len)
+			atomic_inc(&dev->short_packets);
 		gvusb2_dbg(&dev->intf->dev, "video packet too small\n");
 		return;
 	}
 
 	if (buf[0] & 0x80) {
 		/* Status packet */
+		atomic_inc(&dev->fields);
+		if (buf[0] & 0x40)
+			atomic_inc(&dev->odd_fields);
 		dev->counter = (dev->counter + 1) % 64;
 
 		gvusb2_vid_process_status_packet(dev, buf[0]);
+		if (!dev->current_buf)
+			atomic_inc(&dev->no_buffer);
 	} else {
 		/* Data packet */
-		if (dev->counter != buf[1])
+		if (dev->counter_valid && dev->counter != buf[1]) {
+			atomic_inc(&dev->counter_gaps);
 			gvusb2_dbg(&dev->intf->dev,
 				"counter desync. expected %d got %d\n",
 				dev->counter, buf[1]);
+		}
+		dev->counter_valid = true;
 
 		dev->counter = (buf[1] + 1) % 64;
 
@@ -186,6 +197,7 @@ void gvusb2_vid_process_isoc(struct gvusb2_vid *dev, struct urb *urb)
 		int status = urb->iso_frame_desc[i].status;
 
 		if (status < 0) {
+			atomic_inc(&dev->iso_errors);
 			gvusb2_dbg(&dev->intf->dev,
 				"iso packet failed, skipping (%d)\n", status);
 		} else {
@@ -211,6 +223,7 @@ static void gvusb2_vid_isoc_irq(struct urb *urb)
 	case -ESHUTDOWN:
 		return;
 	default:
+		atomic_inc(&dev->urb_errors);
 		gvusb2_dbg(&dev->intf->dev,
 			"urb error! status %d\n", urb->status);
 		return;
@@ -224,8 +237,10 @@ static void gvusb2_vid_isoc_irq(struct urb *urb)
 	}
 
 	ret = usb_submit_urb(urb, GFP_ATOMIC);
-	if (ret)
+	if (ret) {
+		atomic_inc(&dev->urb_errors);
 		gvusb2_dbg(&dev->intf->dev, "urb resubmit failed (%d)\n", ret);
+	}
 }
 
 /*****************************************************************************
@@ -566,7 +581,29 @@ void gvusb2_vid_disconnect(struct usb_interface *intf)
 	v4l2_device_put(&dev->v4l2_dev);
 }
 
+static ssize_t gvusb2_stats_show(struct device *device,
+				 struct device_attribute *attr, char *buf)
+{
+	struct gvusb2_vid *dev = usb_get_intfdata(to_usb_interface(device));
+
+	if (!dev)
+		return -ENODEV;
+	return sysfs_emit(buf,
+		"fields=%d odd_fields=%d iso_errors=%d urb_errors=%d "
+		"counter_gaps=%d short_packets=%d no_buffer=%d overflows=%d\n",
+		atomic_read(&dev->fields), atomic_read(&dev->odd_fields),
+		atomic_read(&dev->iso_errors), atomic_read(&dev->urb_errors),
+		atomic_read(&dev->counter_gaps), atomic_read(&dev->short_packets),
+		atomic_read(&dev->no_buffer), atomic_read(&dev->overflows));
+}
+static DEVICE_ATTR_RO(gvusb2_stats);
+static struct attribute *gvusb2_attrs[] = {
+	&dev_attr_gvusb2_stats.attr, NULL
+};
+ATTRIBUTE_GROUPS(gvusb2);
+
 static struct usb_driver gvusb2_vid_usb_driver = {
+	.dev_groups = gvusb2_groups,
 	.name = "gvusb2-vid",
 	.probe = gvusb2_vid_probe,
 	.disconnect = gvusb2_vid_disconnect,

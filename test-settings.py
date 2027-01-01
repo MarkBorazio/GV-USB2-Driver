@@ -37,3 +37,17 @@ with TemporaryDirectory() as directory:
     save("0")
     assert not config.exists() and param.read_text() == "0"
 print("Settings tests passed")
+
+data = """720x480 UYVY interlaced, reported capture FPS 0.500000
+0,0,100,0,-1,-1
+1,33333,34100,0,1,0
+3,100000,101000,1,-1,-1
+4,133333,134000,0,-1,-1
+"""
+report = fps.summarize(data, "iso_errors=2")
+for item in ["iso_errors=2", "Driver: 22.50006 FPS", "Missing sequence numbers: 1",
+             "Exact consecutive repeats: 1", "Flagged or short buffers: 1",
+             "max 66.667", ">1.5x median 1", "reported capture FPS 0.500000"]:
+    assert item in report, item
+assert "Too few" in fps.summarize("720x480", "none")
+print("Diagnostic report tests passed")

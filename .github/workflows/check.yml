@@ -18,12 +18,19 @@ jobs:
           sudo apt-get install -y --no-install-recommends dkms linux-headers-generic python3-tk
           /usr/bin/python3 test-settings.py
           kernel=$(ls /lib/modules | grep generic | sort -V | tail -1)
+          git fetch --no-tags https://github.com/MarkBorazio/GV-USB2-Driver.git refs/tags/v0.2.0-rc.2
+          mkdir /tmp/gv-old
+          git archive FETCH_HEAD | tar xf - -C /tmp/gv-old
+          sudo bash /tmp/gv-old/install.sh --kernel "$kernel"
           sudo bash install.sh --kernel "$kernel" || {
             sudo cat /var/lib/dkms/gvusb2-ntsc/*/build/make.log
             exit 1
           }
           modinfo -k "$kernel" gvusb2_video | grep default_fps
           test -x /usr/local/bin/gvusb2-fps
+          test -x /usr/local/libexec/gvusb2-capture
+          dkms status | grep 'gvusb2-ntsc/0.3.0_rc1' | grep installed
+          if /usr/local/libexec/gvusb2-capture /dev/null; then exit 1; fi
           test -x /usr/local/libexec/gvusb2-save-fps
           sudo bash install.sh --remove
           test ! -e /usr/local/bin/gvusb2-fps

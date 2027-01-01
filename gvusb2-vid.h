@@ -48,6 +48,9 @@ struct gvusb2_vid {
 	struct urb *urbs[GVUSB2_NUM_URBS];
 	/* keeps track of packet seq */
 	unsigned char counter;
+	bool counter_valid;
+	atomic_t iso_errors, urb_errors, counter_gaps, short_packets;
+	atomic_t fields, odd_fields, no_buffer, overflows;
 
 	/* i2c data */
 	struct i2c_adapter adap;
