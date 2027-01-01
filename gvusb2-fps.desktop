@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=GV-USB2 FPS
+Type=Application
+Exec=/usr/local/bin/gvusb2-fps
+Icon=camera-video
+Categories=AudioVideo;Video;
+Terminal=false

@@ -1,4 +1,6 @@
+#!/usr/bin/python3 -I
 """GV-USB2 reported frame rate control for Linux."""
+from pathlib import Path
 import glob
 import subprocess
 import tkinter as tk
@@ -25,6 +27,18 @@ def ctl(device, *args):
 
 def read(device):
     return int(ctl(device, "--get-ctrl", CONTROL).split(":")[-1].strip())
+
+
+PARAM = Path("/sys/module/gvusb2_video/parameters/default_fps")
+HELPER = "/usr/local/libexec/gvusb2-save-fps"
+
+
+def persist(rate):
+    if not Path(HELPER).is_file() or not PARAM.exists():
+        raise RuntimeError("Install the new DKMS driver and restart before saving defaults.")
+    result = subprocess.run(["pkexec", HELPER, str(rate)], capture_output=True, text=True)
+    if result.returncode:
+        raise RuntimeError(result.stderr.strip() or "Save cancelled. Default unchanged.")
 
 
 def main():
@@ -57,12 +71,26 @@ def main():
                         ("60", "60"), ("50", "50")]:
         ttk.Button(presets, text=label, command=lambda r=rate: select(r)).pack(side="left")
 
-    def update(request=None):
+    saved = tk.StringVar()
+
+    def show_default():
+        try:
+            rate = int(PARAM.read_text())
+            label = f"{rate / 100000:.5f}" if rate else "TV standard"
+            saved.set(f"Default for all GV-USB2 cards: {label}")
+        except (OSError, ValueError):
+            saved.set("Saving requires the new driver and a restart.")
+
+    def update(request=None, remember=False):
+        show_default()
         path = device.get()
         if not path:
             status.set("No compatible card found. Load the patched driver and refresh.")
             return
         try:
+            if remember:
+                persist(request)
+                show_default()
             if request is not None:
                 ctl(path, "--set-ctrl", f"{CONTROL}={request}")
             current = read(path)
@@ -76,9 +104,9 @@ def main():
         except (OSError, subprocess.TimeoutExpired, RuntimeError, ValueError) as error:
             status.set(str(error))
 
-    def apply():
+    def apply(remember=False):
         try:
-            update(units(value.get()))
+            update(units(value.get()), remember)
         except (ValueError, InvalidOperation):
             status.set("Enter 1–120 FPS with up to five decimal places.")
 
@@ -100,9 +128,12 @@ def main():
     device.bind("<<ComboboxSelected>>", lambda event: update())
     entry.bind("<Return>", lambda event: apply())
     ttk.Button(box, text="Refresh", command=refresh).grid(row=0, column=1)
-    ttk.Button(box, text="Restore default", command=lambda: update(0)).grid(
-        row=4, column=0, sticky="w")
-    ttk.Button(box, text="Apply FPS", command=apply).grid(row=4, column=1)
+    actions = ttk.Frame(box)
+    actions.grid(row=4, columnspan=2)
+    ttk.Button(actions, text="Apply FPS", command=apply).pack(side="left")
+    ttk.Button(actions, text="Save as default", command=lambda: apply(True)).pack(side="left")
+    ttk.Button(actions, text="Restore defaults", command=lambda: update(0, True)).pack(side="left")
+    ttk.Label(box, textvariable=saved).grid(row=7, columnspan=2, sticky="w")
     ttk.Label(box, textvariable=status, wraplength=440).grid(
         row=5, columnspan=2, pady=(16, 4), sticky="w")
     ttk.Label(box, text="Interlaced capture reports half this rate for OBS Yadif 2x.").grid(

@@ -4,70 +4,57 @@ If your NTSC Nintendo 64 looks smooth on the TV but stutters in OBS, this fork l
 
 The included slider changes the frame rate the driver reports to OBS. It can't change the N64's video signal or recover dropped frames. Whether it helps depends on what's causing the stutter.
 
-**[Download v0.1.0-rc.1](https://github.com/MarkBorazio/GV-USB2-Driver/releases/download/v0.1.0-rc.1/gvusb2-ntsc.zip)** · [Release notes](https://github.com/MarkBorazio/GV-USB2-Driver/releases/tag/v0.1.0-rc.1)
+**[Download v0.2.0-rc.1](https://github.com/MarkBorazio/GV-USB2-Driver/releases/download/v0.2.0-rc.1/gvusb2-ntsc.zip)** · [Release notes](https://github.com/MarkBorazio/GV-USB2-Driver/releases/tag/v0.2.0-rc.1)
 
-This is an experimental source release. It passed simulated tests. We haven't verified the build on CachyOS or tested it with a physical card yet.
+This prerelease passed simulated capture tests and a DKMS build on Ubuntu. It still needs testing on CachyOS with a real card.
 
-## Try it on CachyOS
+## Install once on CachyOS
 
-These steps assume your GV-USB2 already works in OBS and you want to fix uneven motion. You'll temporarily replace the running video driver. Your installed driver stays on disk, and your audio setup stays the same. **Restart your computer to go back.**
-
-Before you start, record a minute of gameplay with your current settings. Pick a scene you can repeat, like a long camera pan. Save the recording for comparison and note your current OBS frame rate.
+These steps assume your card already works in OBS. This installer adds the video driver and a **GV-USB2 FPS** app. It leaves your audio driver alone. If you tried the temporary driver from the first release, restart before you begin.
 
 ### 1. Install the tools
 
-Open a terminal and check which kernel you're running.
+Open a terminal. Run `uname -r` to check your kernel. For standard CachyOS, run:
 
 ```sh
-uname -r
+sudo pacman -Syu --needed base-devel linux-cachyos-headers dkms python tk polkit v4l-utils
 ```
 
-For the standard CachyOS kernel, run the command below. If you use another kernel, replace `linux-cachyos-headers` with its matching headers package. For example, use `linux-cachyos-lts-headers` for `linux-cachyos-lts`.
+If you use a different kernel, choose the matching headers instead. For example, use `linux-cachyos-lts-headers` with `linux-cachyos-lts`. Restart if the update installed a new kernel.
+
+### 2. Install the driver
+
+[Download the ZIP](https://github.com/MarkBorazio/GV-USB2-Driver/releases/download/v0.2.0-rc.1/gvusb2-ntsc.zip) and extract it into a new folder. Open **gvusb2-ntsc**. You should see `install.sh` and `fps.py` together.
+
+Close OBS. Right-click an empty space in the folder, choose **Open Terminal Here**, and run:
 
 ```sh
-sudo pacman -Syu --needed base-devel linux-cachyos-headers python tk v4l-utils
+sudo bash install.sh
 ```
 
-If the update installed a new kernel, restart before continuing.
+Wait for **Installed** and restart your computer. Keep the folder in case you want to uninstall later. DKMS keeps its own copy of the driver source and rebuilds it when you install a new kernel with matching headers.
 
-### 2. Build the video driver
+If the installer reports a conflict with another DKMS driver, stop there. Check `dkms status` before removing anything. Some packages also provide the audio driver.
 
-[Download the ZIP](https://github.com/MarkBorazio/GV-USB2-Driver/releases/download/v0.1.0-rc.1/gvusb2-ntsc.zip) and extract it into your Downloads folder. Open the **gvusb2-ntsc** folder. You should see `Makefile` and `fps.py` together.
+## Set your FPS
 
-Right-click an empty space in that folder, choose **Open Terminal Here**, then run these commands one at a time. Keep this terminal open for the next steps.
+Plug in the card, turn on the console and open **GV-USB2 FPS** from your applications menu. You can also run `gvusb2-fps` in a terminal.
 
-```sh
-bash
-sh test-fields.sh
-make -C "/lib/modules/$(uname -r)/build" M="$PWD" gvusb2-video.ko
-```
+1. Select your card. Start with **N64 240p**, or type a rate from 1 to 120 FPS with up to five decimal places.
+2. Click **Apply FPS** to try it. Open OBS and match the output rate using the table below.
+3. Once you like the result, click **Save as default** and approve the password prompt. Check the **Default for all GV-USB2 cards** line.
 
-You should see `Field tests passed` and a new file called `gvusb2-video.ko`. If the build fails, stop here. Your original driver is still running.
+You can close the app. The driver loads the saved rate at startup and whenever you plug in the card. You don't need to launch the app again until you want to change it.
 
-### 3. Switch drivers
+| Button | What happens |
+| --- | --- |
+| Apply FPS | Changes the selected card until you unplug it or restart. Your saved rate stays the same. |
+| Save as default | Applies the rate now and saves it for every GV-USB2 on this computer. Other connected cards pick it up when reconnected. |
+| Restore defaults | Clears the saved rate and returns the selected card to standard TV timing. For NTSC, set OBS back to 60000/1001. |
 
-Close OBS and any other app using the card. Leave the GV-USB2 plugged in and turn on the N64. Run each line separately. If a command fails, stop and check [Troubleshooting](#troubleshooting).
+Saving and restoring require administrator approval because they change a system setting in `/etc/modprobe.d/gvusb2-ntsc.conf`. The N64 preset only changes the rate. Capture stays interlaced so you can use Yadif 2x.
 
-```sh
-sudo modprobe videobuf2_vmalloc
-sudo modprobe tw9910
-sudo modprobe -r gvusb2_video
-sudo insmod ./gvusb2-video.ko progressive_240p=0
-```
-
-The `0` keeps the video interlaced so OBS can deinterlace it. These commands usually print nothing when they succeed.
-
-### 4. Set the frame rate
-
-```sh
-python3 fps.py
-```
-
-Select the card, click **N64 240p**, then **Apply FPS**. Look for **Active** and **59.82611**. You can now close the slider window.
-
-The preset name refers to the game's video signal. It only sets the number on the slider. Your capture stays at 720 × 480 interlaced.
-
-### 5. Set up OBS
+## Set up OBS
 
 Open OBS. Under **Sources**, open the properties of your **Video Capture Device (V4L2)**. If you already have the GV-USB2 as a source, reuse it.
 
@@ -93,31 +80,35 @@ Click **Apply**, then **OK**. This sets the output rate for the whole OBS profil
 
 ## Check whether it helped
 
-Record the same scene again for a minute. Compare both recordings at normal speed. Watch for regular skips as the camera moves.
+Record a minute of gameplay at each rate. Use the same scene each time. Compare both recordings at normal speed. Watch for regular skips as the camera moves.
 
 If you still see skips, try the other rows below. Close OBS before changing the slider, reopen OBS, then enter the matching numbers under **Settings → Video**.
 
 | Test | Slider | OBS numerator | OBS denominator |
 | --- | --- | ---: | ---: |
 | [N64 progressive timing](https://github.com/meauxdal/N64-Refresh-Rate-Reference) | N64 240p | 140711 | 2352 |
-| Standard NTSC | Restore default | 60000 | 1001 |
+| Standard NTSC | Restore defaults | 60000 | 1001 |
 | Exactly 60 FPS | 60, then Apply FPS | 60 | 1 |
 
-You can also type a custom rate from 1 to 120 FPS with up to five decimal places. The setting resets when you unplug the card or unload the driver.
+To check that your setting stuck, close OBS, unplug the card, plug it back in and reopen **GV-USB2 FPS**. The **Active** rate should match the saved default.
 
-## Go back to your original setup
+## Uninstall
 
-Restart the computer and put your original FPS setting back under **Settings → Video** in OBS. There's nothing to uninstall from the kernel.
+Close OBS. Open a terminal in the folder you extracted and run:
 
-To try the driver again after restarting, open a terminal in the same folder and repeat steps 3 and 4. If the kernel has changed, rebuild the driver in step 2 first.
+```sh
+sudo bash install.sh --remove
+```
+
+Restart and restore your old OBS output rate. This removes this version of the DKMS driver, the app and the saved default. If your previous driver was installed separately, check that it still loads.
 
 ## Troubleshooting
 
 | Problem | What to do |
 | --- | --- |
 | The build says the kernel build directory is missing | Check the headers in step 1. Restart if you just updated the kernel. |
-| The module is in use | Close OBS, including its system tray icon, and any other capture apps. Retry step 3. |
-| The slider can't find the card | Click **Refresh**. If the list stays empty, check that the last command in step 3 succeeded. |
+| The driver did not load | Run `dkms status` and `modinfo gvusb2_video`. Look for `gvusb2-ntsc` in the first result and `default_fps` in the second. |
+| The slider can't find the card | Click **Refresh**. If the list stays empty, restart and check that the new driver loaded. |
 | The picture is black | Check that the console is on and that Composite or S-Video matches the cable you're using. |
 | The recording still stutters | Open **View → Stats** in OBS. Check for frames lost to rendering or encoding lag. |
 

@@ -16,11 +16,14 @@ jobs:
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends dkms linux-headers-generic python3-tk
+          /usr/bin/python3 test-settings.py
           kernel=$(ls /lib/modules | grep generic | sort -V | tail -1)
-          sudo dkms add .
-          sudo dkms build gvusb2-ntsc/0.2.0_rc1 -k "$kernel" || {
+          sudo bash install.sh --kernel "$kernel" || {
             sudo cat /var/lib/dkms/gvusb2-ntsc/*/build/make.log
             exit 1
           }
-          sudo dkms install gvusb2-ntsc/0.2.0_rc1 -k "$kernel"
           modinfo -k "$kernel" gvusb2_video | grep default_fps
+          test -x /usr/local/bin/gvusb2-fps
+          test -x /usr/local/libexec/gvusb2-save-fps
+          sudo bash install.sh --remove
+          test ! -e /usr/local/bin/gvusb2-fps

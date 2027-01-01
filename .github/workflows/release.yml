@@ -2,15 +2,12 @@ name: Publish driver release
 on:
   push:
     tags: ['v*']
-    # Backfill the tag that predates this workflow. Paths do not filter tags.
-    branches: [master]
-    paths: ['.github/releases/v0.1.0-rc.1.md']
   workflow_dispatch:
     inputs:
       tag:
         description: Existing version tag
         required: true
-        default: v0.1.0-rc.1
+        default: v0.2.0-rc.1
 
 permissions:
   contents: write
@@ -27,7 +24,7 @@ jobs:
       - name: Package the tagged source and publish
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || 'v0.1.0-rc.1' }}
+          TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || 'v0.2.0-rc.1' }}
         run: |
           set -euo pipefail
           [[ "$TAG" =~ ^v[0-9]+([.][0-9]+)*(-[a-zA-Z0-9.-]+)?$ ]] || exit 1

@@ -1,0 +1,39 @@
+#!/usr/bin/python3 -I
+"""Root-only helper. Accept only a scaled frame rate, never a path or command."""
+import os
+from pathlib import Path
+import sys
+import tempfile
+
+CONFIG = Path("/etc/modprobe.d/gvusb2-ntsc.conf")
+PARAM = Path("/sys/module/gvusb2_video/parameters/default_fps")
+
+
+def save(raw):
+    if not raw.isascii() or not raw.isdecimal() or len(raw) > 8:
+        raise ValueError("Invalid rate")
+    rate = int(raw)
+    if rate and not 100000 <= rate <= 12000000:
+        raise ValueError("Rate out of range")
+    previous = PARAM.read_text().strip()
+    PARAM.write_text(str(rate))
+    try:
+        if not rate:
+            CONFIG.unlink(missing_ok=True)
+            return
+        with tempfile.NamedTemporaryFile(mode="w", dir=CONFIG.parent, delete=False) as tmp:
+            tmp.write(f"options gvusb2_video default_fps={rate}\n")
+        os.chmod(tmp.name, 0o644)
+        os.replace(tmp.name, CONFIG)
+    except OSError:
+        PARAM.write_text(previous)
+        raise
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2 or os.geteuid():
+        sys.exit("Use Save as default in GV-USB2 FPS.")
+    try:
+        save(sys.argv[1])
+    except (OSError, ValueError) as error:
+        sys.exit(str(error))
