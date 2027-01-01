@@ -55,6 +55,8 @@ cat <<'C'
 int main(void) {
  struct gvusb2_vid d={.standard=1};
  d.fps_override=5982611;
+ assert(gvusb2_interval(&d).numerator==200000 && gvusb2_interval(&d).denominator==5982611);
+ progressive_240p=true;
  assert(gvusb2_interval(&d).numerator==100000 && gvusb2_interval(&d).denominator==5982611);
  d.fps_override=0;
  progressive_240p=true;

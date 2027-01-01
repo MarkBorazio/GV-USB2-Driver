@@ -56,7 +56,7 @@ static struct v4l2_fract gvusb2_interval(struct gvusb2_vid *dev)
 	u32 fps = READ_ONCE(dev->fps_override);
 
 	if (fps)
-		return (struct v4l2_fract){ 100000, fps };
+		return (struct v4l2_fract){ gvusb2_is_240p(dev) ? 100000 : 200000, fps };
 	if (dev->standard & V4L2_STD_525_60)
 		return (struct v4l2_fract){ 1001, gvusb2_is_240p(dev) ? 60000 : 30000 };
 	return (struct v4l2_fract){ 1, 25 };
@@ -329,7 +329,7 @@ static const struct v4l2_ctrl_ops gvusb2_ctrl_ops = {
 static const struct v4l2_ctrl_config gvusb2_ctrl_fps = {
 	.ops = &gvusb2_ctrl_ops,
 	.id = GVUSB2_CID_FPS_OVERRIDE,
-	.name = "Reported FPS x100000",
+	.name = "Output FPS x100000",
 	.type = V4L2_CTRL_TYPE_INTEGER,
 	.min = 0,
 	.max = 12000000,

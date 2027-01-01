@@ -5,7 +5,7 @@ import tkinter as tk
 from tkinter import ttk
 from decimal import Decimal, InvalidOperation
 
-CONTROL = "reported_fps_x100000"
+CONTROL = "output_fps_x100000"
 
 
 def units(value):
@@ -36,7 +36,7 @@ def main():
     status = tk.StringVar()
     device = ttk.Combobox(box, state="readonly")
     device.grid(row=0, column=0, sticky="ew")
-    ttk.Label(box, text="Reported FPS", font=("Sans", 16, "bold")).grid(
+    ttk.Label(box, text="Output FPS", font=("Sans", 16, "bold")).grid(
         row=1, column=0, sticky="w", pady=(22, 8))
     value = tk.StringVar(value="59.82611")
     entry = ttk.Spinbox(box, from_=1, to=120, increment=.00001, format="%.5f",
@@ -54,7 +54,7 @@ def main():
         value.set(rate)
 
     for label, rate in [("N64 240p", "59.82611"), ("59.94", "59.94006"),
-                        ("60", "60"), ("29.97", "29.97003"), ("25", "25")]:
+                        ("60", "60"), ("50", "50")]:
         ttk.Button(presets, text=label, command=lambda r=rate: select(r)).pack(side="left")
 
     def update(request=None):
@@ -105,7 +105,7 @@ def main():
     ttk.Button(box, text="Apply FPS", command=apply).grid(row=4, column=1)
     ttk.Label(box, textvariable=status, wraplength=440).grid(
         row=5, columnspan=2, pady=(16, 4), sticky="w")
-    ttk.Label(box, text="Changes the rate apps see. The console controls frame arrival.").grid(
+    ttk.Label(box, text="Interlaced capture reports half this rate for OBS Yadif 2x.").grid(
         row=6, columnspan=2, sticky="w")
     refresh()
     root.mainloop()

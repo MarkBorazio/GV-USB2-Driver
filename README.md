@@ -5,12 +5,11 @@ A linux driver for the IO-DATA GV-USB2 SD capture device.
 
 ## Experimental NTSC N64 capture on CachyOS
 
-Based on jkl1337/GV-USB2-Driver at 7423642. Use this for a game running
-in 240p. The load-time option applies to all attached GV-USB2 cards.
-Each field becomes one progressive frame. The reported 60000/1001 fps
-is nominal. USB completion timestamps still follow the incoming video.
-An N64 may deviate from this rate. Games switching to 480i need the
-default mode for full vertical resolution.
+Based on jkl1337/GV-USB2-Driver at 7423642. For OBS with Yadif 2x, keep the default interlaced mode.
+The slider sets the desired output rate. Each interlaced frame holds two
+fields, so V4L2 reports half the selected FPS. For example, 59.82611
+reports 29.913055 capture FPS. This does not change OBS settings or USB
+timing. This experimental release has only been tested with synthetic data.
 
 ### Temporary test with an existing working driver
 
@@ -25,7 +24,7 @@ lsmod | grep gvusb2
 sudo modprobe -r gvusb2_video
 sudo modprobe videobuf2_vmalloc
 sudo modprobe tw9910
-sudo insmod ./gvusb2-video.ko progressive_240p=1
+sudo insmod ./gvusb2-video.ko progressive_240p=0
 v4l2-ctl --list-devices
 ```
 
@@ -33,14 +32,15 @@ Use the listed video node in place of /dev/video0. Start the console.
 
 ```sh
 v4l2-ctl -d /dev/video0 --get-fmt-video --get-parm
-v4l2-ctl -d /dev/video0 --stream-mmap=6 --stream-count=1800 --stream-to=/dev/null
+v4l2-ctl -d /dev/video0 --stream-mmap=6 --stream-count=900 --stream-to=/dev/null
 ```
 
-Expect UYVY 720x240 progressive and about 30 seconds of capture.
-In OBS select NTSC-M, 720x240 UYVY, disable deinterlacing, stretch to
-4:3 and try fractional output FPS 60000/1001. Compare motion against
-the original driver. If capture stalls, check kernel logs for overflow
-or packet errors. This mode rejects short fields.
+Expect UYVY 720x480 interlaced for NTSC and about 30 seconds of capture.
+In OBS select NTSC-M, UYVY, 4:3 and Yadif 2x. Set OBS video output
+separately. Try 60000/1001 with driver defaults or 140711/2352 for
+the N64 preset. Compare motion and check the actual capture rate.
+For optional raw 240p capture use progressive_240p=1 instead. That mode
+reports the full selected rate and delivers one 720x240 frame per field.
 
 Reboot to restore the installed module, or close capture apps and run
 `sudo modprobe -r gvusb2_video` then `sudo modprobe gvusb2_video`.
