@@ -11,6 +11,7 @@
  */
 
 #include <linux/kernel.h>
+#include <linux/module.h>
 #include <linux/usb.h>
 #include <linux/videodev2.h>
 #include <media/v4l2-dev.h>
@@ -32,23 +33,56 @@ struct i2c_regval {
 	u8 val;
 };
 
+static bool progressive_240p;
+module_param(progressive_240p, bool, 0444);
+MODULE_PARM_DESC(progressive_240p, "Capture each 525-line field as a 240p frame");
+
+bool gvusb2_is_240p(struct gvusb2_vid *dev)
+{
+	return progressive_240p && (dev->standard & V4L2_STD_525_60);
+}
+
 void get_resolution(struct gvusb2_vid *dev, int *width, int *height)
 {
-	switch (dev->standard) {
-	default:
-	case V4L2_STD_NTSC_M:
-		if (width != NULL)
-			*width = 720;
-		if (height != NULL)
-			*height = 480;
-		break;
-	case V4L2_STD_PAL_B:
-		if (width != NULL)
-			*width = 720;
-		if (height != NULL)
-			*height = 576;
-		break;
-	}
+	if (width)
+		*width = 720;
+	if (height)
+		*height = gvusb2_is_240p(dev) ? 240 :
+			(dev->standard & V4L2_STD_525_60 ? 480 : 576);
+}
+
+static struct v4l2_fract gvusb2_interval(struct gvusb2_vid *dev)
+{
+	if (dev->standard & V4L2_STD_525_60)
+		return (struct v4l2_fract){ 1001, gvusb2_is_240p(dev) ? 60000 : 30000 };
+	return (struct v4l2_fract){ 1, 25 };
+}
+
+static int gvusb2_parm(struct file *file, void *priv, struct v4l2_streamparm *p)
+{
+	if (p->type != V4L2_BUF_TYPE_VIDEO_CAPTURE)
+		return -EINVAL;
+
+	/* The incoming signal fixes the rate, including on S_PARM. */
+	memset(&p->parm, 0, sizeof(p->parm));
+	p->parm.capture.timeperframe = gvusb2_interval(video_drvdata(file));
+	return 0;
+}
+
+static int gvusb2_enum_interval(struct file *file, void *priv,
+				struct v4l2_frmivalenum *f)
+{
+	struct gvusb2_vid *dev = video_drvdata(file);
+	int width, height;
+
+	get_resolution(dev, &width, &height);
+	if (f->index || f->pixel_format != V4L2_PIX_FMT_UYVY ||
+	    f->width != width || f->height != height)
+		return -EINVAL;
+
+	f->type = V4L2_FRMIVAL_TYPE_DISCRETE;
+	f->discrete = gvusb2_interval(dev);
+	return 0;
 }
 
 void gvusb2_vid_clear_queue(struct gvusb2_vid *dev)
@@ -445,7 +479,8 @@ static int gvusb2_vidioc_g_fmt_vid_cap(struct file *file, void *priv,
 	get_resolution(dev, &width, &height);
 	f->fmt.pix.width = width;
 	f->fmt.pix.height = height;
-	f->fmt.pix.field = V4L2_FIELD_INTERLACED;
+	f->fmt.pix.field = gvusb2_is_240p(dev) ? V4L2_FIELD_NONE :
+		V4L2_FIELD_INTERLACED;
 	f->fmt.pix.pixelformat = V4L2_PIX_FMT_UYVY;
 	f->fmt.pix.bytesperline = width * 2;
 	f->fmt.pix.sizeimage = height * width * 2;
@@ -467,7 +502,8 @@ static int gvusb2_vidioc_s_fmt_vid_cap(struct file *file, void *priv,
 	get_resolution(dev, &width, &height);
 	f->fmt.pix.width = width;
 	f->fmt.pix.height = height;
-	f->fmt.pix.field = V4L2_FIELD_INTERLACED;
+	f->fmt.pix.field = gvusb2_is_240p(dev) ? V4L2_FIELD_NONE :
+		V4L2_FIELD_INTERLACED;
 	f->fmt.pix.pixelformat = V4L2_PIX_FMT_UYVY;
 	f->fmt.pix.bytesperline = width * 2;
 	f->fmt.pix.sizeimage = height * width * 2;
@@ -485,7 +521,8 @@ static int gvusb2_vidioc_try_fmt_vid_cap(struct file *file, void *priv,
 	get_resolution(dev, &width, &height);
 	f->fmt.pix.width = width;
 	f->fmt.pix.height = height;
-	f->fmt.pix.field = V4L2_FIELD_INTERLACED;
+	f->fmt.pix.field = gvusb2_is_240p(dev) ? V4L2_FIELD_NONE :
+		V4L2_FIELD_INTERLACED;
 	f->fmt.pix.pixelformat = V4L2_PIX_FMT_UYVY;
 	f->fmt.pix.bytesperline = width * 2;
 	f->fmt.pix.sizeimage = height * width * 2;
@@ -499,6 +536,9 @@ static const struct v4l2_ioctl_ops gvusb2_v4l2_ioctl_ops = {
 	.vidioc_enum_input        = gvusb2_vidioc_enum_input,
 	.vidioc_g_input           = gvusb2_vidioc_g_input,
 	.vidioc_s_input           = gvusb2_vidioc_s_input,
+	.vidioc_g_parm            = gvusb2_parm,
+	.vidioc_s_parm            = gvusb2_parm,
+	.vidioc_enum_frameintervals = gvusb2_enum_interval,
 	.vidioc_querystd          = gvusb2_vidioc_querystd,
 	.vidioc_g_std             = gvusb2_vidioc_g_std,
 	.vidioc_s_std             = gvusb2_vidioc_s_std,

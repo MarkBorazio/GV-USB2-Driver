@@ -76,6 +76,7 @@ int gvusb2_vid_submit_urbs(struct gvusb2_vid *dev);
 void gvusb2_vid_cancel_urbs(struct gvusb2_vid *dev);
 
 /* provided by gvusb2-v4l2.c */
+bool gvusb2_is_240p(struct gvusb2_vid *dev);
 void get_resolution(struct gvusb2_vid *dev, int *width, int *height);
 void gvusb2_vid_clear_queue(struct gvusb2_vid *dev);
 int gvusb2_vb2_setup(struct gvusb2_vid *dev);

@@ -88,7 +88,8 @@ void gvusb2_vid_copy_video(struct gvusb2_vid *dev, u8 *buf, int len)
 		buf += len_to_copy;
 
 		if (vb->line_pos == bytes_per_line) {
-			vb->buf_pos += bytes_per_line;
+			if (!gvusb2_is_240p(dev))
+				vb->buf_pos += bytes_per_line;
 			vb->line_pos = 0;
 		}
 	}
@@ -98,15 +99,22 @@ static inline void gvusb2_vid_submit_video_buffer(struct gvusb2_vid *dev)
 {
 	struct gvusb2_vb *vb = dev->current_buf;
 
-	/* submit buffer */
-	/* TODO: Do we set this even if it's too small? */
-	vb2_set_plane_payload(&vb->vb.vb2_buf, 0,
-		vb->vb.vb2_buf.planes[0].length);
+	int width, height, size;
+	bool progressive = gvusb2_is_240p(dev);
+	enum vb2_buffer_state state = VB2_BUF_STATE_DONE;
+
+	get_resolution(dev, &width, &height);
+	size = width * height * 2;
+	if (progressive && vb->buf_pos != size) {
+		state = VB2_BUF_STATE_ERROR;
+		size = 0;
+	}
+	vb2_set_plane_payload(&vb->vb.vb2_buf, 0, size);
 
 	vb->vb.sequence = dev->sequence++;
-	vb->vb.field = V4L2_FIELD_INTERLACED;
+	vb->vb.field = progressive ? V4L2_FIELD_NONE : V4L2_FIELD_INTERLACED;
 	vb->vb.vb2_buf.timestamp = ktime_get_ns();
-	vb2_buffer_done(&vb->vb.vb2_buf, VB2_BUF_STATE_DONE);
+	vb2_buffer_done(&vb->vb.vb2_buf, state);
 
 	dev->current_buf = NULL;
 
@@ -122,8 +130,8 @@ void gvusb2_vid_process_status_packet(struct gvusb2_vid *dev, u8 status_byte)
 		return;
 	}
 
-	if (status_byte & 0x40) {
-		/* odd field */
+	if (gvusb2_is_240p(dev) || (status_byte & 0x40)) {
+		/* Every field starts a new frame in 240p mode. */
 		gvusb2_vid_submit_video_buffer(dev);
 	} else {
 		/* even field */
