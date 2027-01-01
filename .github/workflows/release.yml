@@ -1,0 +1,52 @@
+name: Publish driver release
+on:
+  push:
+    tags: ['v*']
+    # Backfill the tag that predates this workflow. Paths do not filter tags.
+    branches: [master]
+    paths: ['.github/releases/v0.1.0-rc.1.md']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag
+        required: true
+        default: v0.1.0-rc.1
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Package the tagged source and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || 'v0.1.0-rc.1' }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+([.][0-9]+)*(-[a-zA-Z0-9.-]+)?$ ]] || exit 1
+          ref="refs/tags/$TAG"
+          git rev-parse --verify "$ref^{commit}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists for $TAG"
+            exit 0
+          fi
+          git archive --prefix=gvusb2-ntsc/ -o gvusb2-ntsc.zip "$ref"
+          unzip -tq gvusb2-ntsc.zip
+          args=(--verify-tag --title "GV-USB2 Linux Driver $TAG")
+          if [[ "$TAG" == *-* ]]; then
+            args+=(--prerelease)
+          fi
+          notes=".github/releases/$TAG.md"
+          if [[ -f "$notes" ]]; then
+            args+=(--notes-file "$notes")
+          else
+            args+=(--generate-notes)
+          fi
+          gh release create "$TAG" gvusb2-ntsc.zip "${args[@]}"
