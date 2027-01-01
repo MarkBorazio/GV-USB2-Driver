@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 [[ $EUID == 0 ]] || { echo "Run sudo bash install.sh"; exit 1; }
 name=gvusb2-ntsc
-version=0.3.0_rc1
+version=0.3.0_rc2
 src=/usr/src/$name-$version
 kernel=$(uname -r)
 if [[ ${1:-} == --kernel ]]; then
@@ -54,7 +54,7 @@ dkms build "$name/$version" -k "$kernel" || {
     exit 1
 }
 # Keep the previous module available until the new build succeeds.
-old="$name/0.2.0_rc2"
+old="$name/0.3.0_rc1"
 replacing=no
 if dkms status "$old" -k "$kernel" 2>/dev/null | grep -q ': installed'; then
     dkms uninstall "$old" -k "$kernel"

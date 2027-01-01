@@ -4,13 +4,13 @@ If your NTSC Nintendo 64 looks smooth on the TV but stutters in OBS, this fork l
 
 The included slider changes the frame rate the driver reports to OBS. It can't change the N64's video signal or recover dropped frames. Whether it helps depends on what's causing the stutter.
 
-**[Download v0.3.0-rc.1](https://github.com/MarkBorazio/GV-USB2-Driver/releases/download/v0.3.0-rc.1/gvusb2-ntsc.zip)** · [Release notes](https://github.com/MarkBorazio/GV-USB2-Driver/releases/tag/v0.3.0-rc.1)
+## NTSC timing test (v0.3.0-rc.2)
 
-This prerelease passed simulated capture tests and a DKMS build on Ubuntu. It still needs testing on CachyOS with a real card.
+This experimental build is for the 25 FPS diagnostic result on an NTSC console. It uses smaller USB transfers for video, reapplies the selected input and selects NTSC-M on the decoder when NTSC-M is requested. It keeps interlaced capture and the original driver clock.
+
+If you have v0.3.0-rc.1 installed, close OBS and GV-USB2 FPS, extract this ZIP into a new folder and run `sudo bash install.sh` there. Restart. You can keep your saved FPS. Select NTSC-M and the correct cable in OBS, then check for a picture before the test. To roll back, run `sudo bash install.sh --remove` here and reinstall the [previous build](https://github.com/MarkBorazio/GV-USB2-Driver/releases/download/v0.3.0-rc.1/gvusb2-ntsc.zip). Removing the app clears its saved default.
 
 ## Run a 30-second stutter test
-
-**Already using v0.2.0-rc.2?** Download the new ZIP above, extract it into a fresh folder and close OBS and GV-USB2 FPS. In the new folder run `sudo bash install.sh` and restart. The installer upgrades the driver for the running kernel and keeps your saved FPS. If this is your first install, [start here](#install-once-on-cachyos).
 
 1. Check that the console picture is visible in OBS, then close OBS completely. Leave the N64 on.
 2. Open **GV-USB2 FPS**, select your card and click **Run diagnostics (30 seconds)**.
@@ -46,7 +46,7 @@ If you use a different kernel, choose the matching headers instead. For example,
 
 If the previous install failed on CachyOS 7.4, run step 1 again to get the LLVM tools. Restart if the kernel changed. Use a fresh copy of the ZIP below. The installer removes the failed rc1 registration after a successful install if DKMS only lists it as added.
 
-[Download the ZIP](https://github.com/MarkBorazio/GV-USB2-Driver/releases/download/v0.3.0-rc.1/gvusb2-ntsc.zip) and extract it into a new folder. Open **gvusb2-ntsc**. You should see `install.sh` and `fps.py` together.
+Extract this test ZIP into a new folder. Open **gvusb2-ntsc**. You should see `install.sh` and `fps.py` together.
 
 Close OBS. Right-click an empty space in the folder, choose **Open Terminal Here**, and run:
 
@@ -56,7 +56,7 @@ sudo bash install.sh
 
 Wait for **Installed** and restart your computer. Keep the folder in case you want to uninstall later. DKMS keeps its own copy of the driver source and rebuilds it when you install a new kernel with matching headers.
 
-If the build fails, copy the compiler output printed at the end of the install. The full log is at `/var/lib/dkms/gvusb2-ntsc/0.3.0_rc1/build/make.log`.
+If the build fails, copy the compiler output printed at the end of the install. The full log is at `/var/lib/dkms/gvusb2-ntsc/0.3.0_rc2/build/make.log`.
 
 If the installer reports a conflict with another DKMS driver, stop there. Check `dkms status` before removing anything. Some packages also provide the audio driver.
 

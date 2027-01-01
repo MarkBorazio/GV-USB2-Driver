@@ -29,7 +29,20 @@ struct gvusb2_vb {
  int line_pos, buf_pos, field;
  struct { unsigned sequence, field; struct buffer vb2_buf; } vb;
 };
-struct gvusb2_vid { int standard, sequence, overflows; unsigned fps_override; struct gvusb2_vb *current_buf; };
+#define GVUSB2_INPUT_COMPOSITE 0
+#define GVUSB2_INPUT_SVIDEO 1
+#define V4L2_STD_NTSC_M 1
+#define V4L2_STD_NTSC 5
+#include <errno.h>
+typedef int s32;
+static int regs[256], fail_write;
+static int i2c_smbus_read_byte_data(int *c, int r) { return regs[r]; }
+static int i2c_smbus_write_byte_data(int *c, int r, int v) {
+ if(fail_write) return -EIO;
+ regs[r]=v;
+ return 0;
+}
+struct gvusb2_vid { int i2c_client, input_num, standard, sequence, overflows; unsigned fps_override; struct gvusb2_vb *current_buf; };
 static bool progressive_240p;
 void get_resolution(struct gvusb2_vid *, int *, int *);
 static u8 pixels[720*576*2], input[720*240*2];
@@ -51,10 +64,19 @@ static struct gvusb2_vb *gvusb2_vid_next_buffer(struct gvusb2_vid *dev) {
 }
 C
 sed -n '/^bool gvusb2_is_240p/,/^static int gvusb2_parm/{ /^static int gvusb2_parm/!p; }' gvusb2-v4l2.c
+sed -n '/^static int gvusb2_select_input/,/^static int gvusb2_vb2_start_streaming/{ /^static int gvusb2_vb2_start_streaming/!p; }' gvusb2-v4l2.c
 sed -n '/^void gvusb2_vid_copy_video/,/^void gvusb2_vid_process_data/{ /^void gvusb2_vid_process_data/!p; }' gvusb2-vid.c | sed '$d'
 cat <<'C'
 int main(void) {
  struct gvusb2_vid d={.standard=1};
+ regs[2]=0xc3; regs[0x1c]=0x9f;
+ d.input_num=1;
+ assert(!gvusb2_restore_decoder(&d) && regs[2]==0xd7 && regs[0x1c]==8);
+ d.standard=2; d.input_num=0;
+ assert(!gvusb2_restore_decoder(&d) && regs[2]==0xc3 && regs[0x1c]==15);
+ fail_write=1;
+ assert(gvusb2_select_input(&d,1)==-EIO && d.input_num==0);
+ fail_write=0; d.standard=1;
  d.fps_override=5982611;
  assert(gvusb2_interval(&d).numerator==200000 && gvusb2_interval(&d).denominator==5982611);
  progressive_240p=true;

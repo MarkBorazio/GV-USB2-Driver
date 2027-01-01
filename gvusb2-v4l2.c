@@ -94,7 +94,7 @@ static int gvusb2_enum_interval(struct file *file, void *priv,
 	return 0;
 }
 
-void gvusb2_vid_clear_queue(struct gvusb2_vid *dev)
+static void gvusb2_return_buffers(struct gvusb2_vid *dev, enum vb2_buffer_state state)
 {
 	struct gvusb2_vb *buf;
 	unsigned long flags;
@@ -104,12 +104,12 @@ void gvusb2_vid_clear_queue(struct gvusb2_vid *dev)
 		buf = list_first_entry(&dev->buf_list,
 			struct gvusb2_vb, list);
 		list_del(&buf->list);
-		vb2_buffer_done(&buf->vb.vb2_buf, VB2_BUF_STATE_ERROR);
+		vb2_buffer_done(&buf->vb.vb2_buf, state);
 	}
 
 	if (dev->current_buf) {
 		vb2_buffer_done(&dev->current_buf->vb.vb2_buf,
-			VB2_BUF_STATE_ERROR);
+			state);
 		dev->current_buf = NULL;
 	}
 	spin_unlock_irqrestore(&dev->buf_list_lock, flags);
@@ -118,6 +118,11 @@ void gvusb2_vid_clear_queue(struct gvusb2_vid *dev)
 /*****************************************************************************
  * Videobuf2 functions
  ****************************************************************************/
+
+void gvusb2_vid_clear_queue(struct gvusb2_vid *dev)
+{
+	gvusb2_return_buffers(dev, VB2_BUF_STATE_ERROR);
+}
 
 static int gvusb2_vb2_queue_setup(struct vb2_queue *vb2q,
 	unsigned int *nbuffers,
@@ -171,6 +176,53 @@ static void gvusb2_vb2_buf_queue(struct vb2_buffer *vb)
 	spin_unlock_irqrestore(&dev->buf_list_lock, flags);
 }
 
+static int gvusb2_select_input(struct gvusb2_vid *dev, unsigned int i)
+{
+	u8 val;
+	s32 reg;
+
+	switch (i) {
+	case GVUSB2_INPUT_COMPOSITE:
+		/* set Composite and Mux 0 */
+		val = 0x00;
+		break;
+	case GVUSB2_INPUT_SVIDEO:
+		/* set S-Video and Mux 1 */
+		val = 0x14;
+		break;
+	default:
+		return -EINVAL;
+	}
+
+	reg = i2c_smbus_read_byte_data(&dev->i2c_client, 0x02);
+	if (reg < 0)
+		return reg;
+
+	reg = i2c_smbus_write_byte_data(&dev->i2c_client, 0x02, (reg & 0xc3) | val);
+	if (reg < 0)
+		return reg;
+
+	dev->input_num = i;
+
+	return 0;
+}
+
+/* TW9910 SDT[2:0]: NTSC-M = 0, autodetect = 7. Preserve ATREG. */
+static int gvusb2_restore_decoder(struct gvusb2_vid *dev)
+{
+	int ret = gvusb2_select_input(dev, dev->input_num);
+	int mode;
+
+	if (ret < 0)
+		return ret;
+	ret = i2c_smbus_read_byte_data(&dev->i2c_client, 0x1c);
+	if (ret < 0)
+		return ret;
+	mode = (dev->standard & V4L2_STD_NTSC_M) &&
+	       !(dev->standard & ~V4L2_STD_NTSC) ? 0 : 7;
+	return i2c_smbus_write_byte_data(&dev->i2c_client, 0x1c, (ret & 8) | mode);
+}
+
 static int gvusb2_vb2_start_streaming(struct vb2_queue *vb2q,
 					unsigned int count)
 {
@@ -179,8 +231,7 @@ static int gvusb2_vb2_start_streaming(struct vb2_queue *vb2q,
 	s32 reg_07;
 
 	/* start mutex */
-	if (mutex_lock_interruptible(&dev->v4l2_lock))
-		return -ERESTARTSYS;
+	mutex_lock(&dev->v4l2_lock);
 
 	/* set seq to 0 */
 	dev->sequence = 0;
@@ -205,6 +256,10 @@ static int gvusb2_vb2_start_streaming(struct vb2_queue *vb2q,
 	/* start tw9910 */
 	v4l2_device_call_all(&dev->v4l2_dev, 0, video, s_stream, 1);
 
+	ret = gvusb2_restore_decoder(dev);
+	if (ret < 0)
+		goto fail;
+
 	/* start gvusb2 */
 	gvusb2_write_reg(&dev->gv, 0x0100, 0xb3);
 	/* probably don't need to set no VBI */
@@ -212,13 +267,22 @@ static int gvusb2_vb2_start_streaming(struct vb2_queue *vb2q,
 
 	/* submit urbs */
 	ret = gvusb2_vid_submit_urbs(dev);
-	if (ret < 0)
-		return ret;
+	if (ret < 0) {
+		gvusb2_vid_cancel_urbs(dev);
+		gvusb2_write_reg(&dev->gv, 0x0100, 0x33);
+		goto fail;
+	}
 
 	/* stop mutex */
 	mutex_unlock(&dev->v4l2_lock);
 
 	return 0;
+
+fail:
+	v4l2_device_call_all(&dev->v4l2_dev, 0, video, s_stream, 0);
+	gvusb2_return_buffers(dev, VB2_BUF_STATE_QUEUED);
+	mutex_unlock(&dev->v4l2_lock);
+	return ret;
 }
 
 static void gvusb2_vb2_stop_streaming(struct vb2_queue *vb2q)
@@ -231,6 +295,13 @@ static void gvusb2_vb2_stop_streaming(struct vb2_queue *vb2q)
 
 	/* cancel urbs */
 	gvusb2_vid_cancel_urbs(dev);
+
+	/* Snapshot the live decoder before stopping its output. */
+	if (dev->gv.udev) {
+		WRITE_ONCE(dev->decoder_status, i2c_smbus_read_byte_data(&dev->i2c_client, 0x01));
+		WRITE_ONCE(dev->decoder_sdt, i2c_smbus_read_byte_data(&dev->i2c_client, 0x1c));
+		WRITE_ONCE(dev->decoder_input, i2c_smbus_read_byte_data(&dev->i2c_client, 0x02));
+	}
 
 	/* stop gvusb2 */
 	gvusb2_write_reg(&dev->gv, 0x0100, 0x33);
@@ -426,34 +497,7 @@ static int gvusb2_vidioc_g_input(struct file *file, void *priv, unsigned int *i)
 
 static int gvusb2_vidioc_s_input(struct file *file, void *priv, unsigned int i)
 {
-	struct gvusb2_vid *dev = video_drvdata(file);
-	u8 val;
-	s32 reg;
-
-	switch (i) {
-	case GVUSB2_INPUT_COMPOSITE:
-		/* set Composite and Mux 0 */
-		val = 0x00;
-		break;
-	case GVUSB2_INPUT_SVIDEO:
-		/* set S-Video and Mux 1 */
-		val = 0x14;
-		break;
-	default:
-		return -EINVAL;
-	}
-
-	reg = i2c_smbus_read_byte_data(&dev->i2c_client, 0x02);
-	if (reg < 0)
-		return reg;
-
-	i2c_smbus_write_byte_data(&dev->i2c_client, 0x02, (reg & 0xc3) | val);
-	if (reg < 0)
-		return reg;
-
-	dev->input_num = i;
-
-	return 0;
+	return gvusb2_select_input(video_drvdata(file), i);
 }
 
 static int gvusb2_vidioc_querystd(struct file *file, void *priv,

@@ -38,6 +38,10 @@ struct gvusb2_vb {
 	int field;
 };
 
+/* High-speed USB: 16 microframes per callback, 16 ms queued. */
+#define GVUSB2_VIDEO_PACKETS 16
+#define GVUSB2_VIDEO_URBS 8
+
 struct gvusb2_vid {
 	/* core data */
 	struct gvusb2_dev gv;
@@ -45,7 +49,7 @@ struct gvusb2_vid {
 	/* usb data */
 	struct usb_interface *intf;
 	struct usb_endpoint_descriptor *ep;
-	struct urb *urbs[GVUSB2_NUM_URBS];
+	struct urb *urbs[GVUSB2_VIDEO_URBS];
 	/* keeps track of packet seq */
 	unsigned char counter;
 	bool counter_valid;
@@ -63,6 +67,7 @@ struct gvusb2_vid {
 	struct v4l2_ctrl_handler ctrl_handler;
 	struct mutex v4l2_lock;
 	unsigned int input_num;
+	int decoder_status, decoder_sdt, decoder_input;
 	unsigned int sequence;
 	v4l2_std_id standard;
 	u32 fps_override; /* FPS x 100000, zero follows the standard */

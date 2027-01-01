@@ -54,7 +54,7 @@ def summarize(data, stats):
     if not lines:
         raise ValueError("No capture data")
     rows = [line.split(",") for line in lines[1:]]
-    report = ["GV-USB2 diagnostics v0.3.0-rc.1 | 30 s | " + platform.release(), lines[0],
+    report = ["GV-USB2 diagnostics v0.3.0-rc.2 | 30 s | " + platform.release(), lines[0],
               "Driver counters: " + stats.strip(), f"Captured buffers: {len(rows)}"]
     if len(rows) >= 2:
         for col, name in [(1, "Driver"), (2, "Application")]:

@@ -251,7 +251,7 @@ void gvusb2_vid_free_urbs(struct gvusb2_vid *dev)
 {
 	int i;
 
-	for (i = 0; i < GVUSB2_NUM_URBS; i++) {
+	for (i = 0; i < GVUSB2_VIDEO_URBS; i++) {
 		struct urb *urb = dev->urbs[i];
 
 		if (urb != NULL) {
@@ -267,11 +267,11 @@ int gvusb2_vid_allocate_urbs(struct gvusb2_vid *dev)
 {
 	int i;
 
-	for (i = 0; i < GVUSB2_NUM_URBS; i++) {
+	for (i = 0; i < GVUSB2_VIDEO_URBS; i++) {
 		struct urb *urb;
 		int total_offset, pidx;
 
-		urb = usb_alloc_urb(GVUSB2_NUM_ISOCH_PACKETS, GFP_KERNEL);
+		urb = usb_alloc_urb(GVUSB2_VIDEO_PACKETS, GFP_KERNEL);
 		if (urb == NULL) {
 			gvusb2_vid_free_urbs(dev);
 			return -ENOMEM;
@@ -279,7 +279,7 @@ int gvusb2_vid_allocate_urbs(struct gvusb2_vid *dev)
 		dev->urbs[i] = urb;
 
 		urb->transfer_buffer = kzalloc(
-			GVUSB2_NUM_ISOCH_PACKETS * GVUSB2_MAX_VIDEO_PACKET_SIZE,
+			GVUSB2_VIDEO_PACKETS * GVUSB2_MAX_VIDEO_PACKET_SIZE,
 			GFP_KERNEL);
 		if (urb->transfer_buffer == NULL) {
 			gvusb2_vid_free_urbs(dev);
@@ -289,16 +289,16 @@ int gvusb2_vid_allocate_urbs(struct gvusb2_vid *dev)
 		urb->dev = dev->gv.udev;
 		urb->pipe = usb_rcvisocpipe(dev->gv.udev, 0x02);
 		urb->transfer_buffer_length =
-			GVUSB2_NUM_ISOCH_PACKETS * GVUSB2_MAX_VIDEO_PACKET_SIZE;
+			GVUSB2_VIDEO_PACKETS * GVUSB2_MAX_VIDEO_PACKET_SIZE;
 		urb->complete = gvusb2_vid_isoc_irq;
 		urb->context = dev;
 		urb->interval = 1;
 		urb->start_frame = 0;
-		urb->number_of_packets = GVUSB2_NUM_ISOCH_PACKETS;
+		urb->number_of_packets = GVUSB2_VIDEO_PACKETS;
 		urb->transfer_flags = URB_ISO_ASAP;
 
 		total_offset = 0;
-		for (pidx = 0; pidx < GVUSB2_NUM_ISOCH_PACKETS; pidx++) {
+		for (pidx = 0; pidx < GVUSB2_VIDEO_PACKETS; pidx++) {
 			urb->iso_frame_desc[pidx].offset = total_offset;
 			urb->iso_frame_desc[pidx].length =
 				GVUSB2_MAX_VIDEO_PACKET_SIZE;
@@ -314,7 +314,7 @@ int gvusb2_vid_submit_urbs(struct gvusb2_vid *dev)
 	int i;
 	int ret;
 
-	for (i = 0; i < GVUSB2_NUM_URBS; i++) {
+	for (i = 0; i < GVUSB2_VIDEO_URBS; i++) {
 		ret = usb_submit_urb(dev->urbs[i], GFP_KERNEL);
 		if (ret < 0) {
 			gvusb2_dbg(&dev->intf->dev,
@@ -330,7 +330,7 @@ void gvusb2_vid_cancel_urbs(struct gvusb2_vid *dev)
 {
 	int i;
 
-	for (i = 0; i < GVUSB2_NUM_URBS; i++)
+	for (i = 0; i < GVUSB2_VIDEO_URBS; i++)
 		usb_kill_urb(dev->urbs[i]);
 }
 
@@ -511,7 +511,7 @@ int gvusb2_vid_probe(struct usb_interface *intf, const struct usb_device_id *id)
 	gvusb2_stk1150_init(dev);
 
 	/* allocate URBs */
-	gvusb2_vid_allocate_urbs(dev);
+	ret = gvusb2_vid_allocate_urbs(dev);
 	if (ret < 0)
 		goto free_gvusb2;
 
@@ -590,11 +590,15 @@ static ssize_t gvusb2_stats_show(struct device *device,
 		return -ENODEV;
 	return sysfs_emit(buf,
 		"fields=%d odd_fields=%d iso_errors=%d urb_errors=%d "
-		"counter_gaps=%d short_packets=%d no_buffer=%d overflows=%d\n",
+		"counter_gaps=%d short_packets=%d no_buffer=%d overflows=%d "
+		"packets_per_urb=%d input=%u status1=%d sdt=%d inform=%d\n",
 		atomic_read(&dev->fields), atomic_read(&dev->odd_fields),
 		atomic_read(&dev->iso_errors), atomic_read(&dev->urb_errors),
 		atomic_read(&dev->counter_gaps), atomic_read(&dev->short_packets),
-		atomic_read(&dev->no_buffer), atomic_read(&dev->overflows));
+		atomic_read(&dev->no_buffer), atomic_read(&dev->overflows),
+		GVUSB2_VIDEO_PACKETS, READ_ONCE(dev->input_num),
+		READ_ONCE(dev->decoder_status), READ_ONCE(dev->decoder_sdt),
+		READ_ONCE(dev->decoder_input));
 }
 static DEVICE_ATTR_RO(gvusb2_stats);
 static struct attribute *gvusb2_attrs[] = {
