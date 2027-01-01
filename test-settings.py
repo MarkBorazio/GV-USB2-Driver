@@ -51,3 +51,12 @@ for item in ["iso_errors=2", "Driver: 22.50006 FPS", "Missing sequence numbers: 
     assert item in report, item
 assert "Too few" in fps.summarize("720x480", "none")
 print("Diagnostic report tests passed")
+
+import sys
+if len(sys.argv) == 2:
+    report = fps.summarize(Path(sys.argv[1]).read_text(), "iso_errors=0")
+    for item in ["Captured buffers: 900", "Driver: 30.00000 FPS",
+                 "Missing sequence numbers: 1", "Exact consecutive repeats: 1",
+                 "Flagged or short buffers: 1", "reported capture FPS 0.500000"]:
+        assert item in report, item
+    print("V4L2 replay passed")

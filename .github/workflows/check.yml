@@ -16,9 +16,12 @@ jobs:
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends dkms linux-headers-generic python3-tk
-          /usr/bin/python3 test-settings.py
+          cc -Wall -Wextra -Werror -O2 test-capture.c -o /tmp/test-capture
+          /tmp/test-capture /dev/null > /tmp/replay.csv
+          /usr/bin/python3 test-settings.py /tmp/replay.csv
           kernel=$(ls /lib/modules | grep generic | sort -V | tail -1)
           git fetch --no-tags https://github.com/MarkBorazio/GV-USB2-Driver.git refs/tags/v0.2.0-rc.2
+          test "$(git rev-parse FETCH_HEAD^{commit})" = "6889c85dffb5e6e4e22a9d22ace9a675d88b4c6b"
           mkdir /tmp/gv-old
           git archive FETCH_HEAD | tar xf - -C /tmp/gv-old
           sudo bash /tmp/gv-old/install.sh --kernel "$kernel"

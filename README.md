@@ -4,9 +4,29 @@ If your NTSC Nintendo 64 looks smooth on the TV but stutters in OBS, this fork l
 
 The included slider changes the frame rate the driver reports to OBS. It can't change the N64's video signal or recover dropped frames. Whether it helps depends on what's causing the stutter.
 
-**[Download v0.2.0-rc.2](https://github.com/MarkBorazio/GV-USB2-Driver/releases/download/v0.2.0-rc.2/gvusb2-ntsc.zip)** · [Release notes](https://github.com/MarkBorazio/GV-USB2-Driver/releases/tag/v0.2.0-rc.2)
+**[Download v0.3.0-rc.1](https://github.com/MarkBorazio/GV-USB2-Driver/releases/download/v0.3.0-rc.1/gvusb2-ntsc.zip)** · [Release notes](https://github.com/MarkBorazio/GV-USB2-Driver/releases/tag/v0.3.0-rc.1)
 
 This prerelease passed simulated capture tests and a DKMS build on Ubuntu. It still needs testing on CachyOS with a real card.
+
+## Run a 30-second stutter test
+
+**Already using v0.2.0-rc.2?** Download the new ZIP above, extract it into a fresh folder and close OBS and GV-USB2 FPS. In the new folder run `sudo bash install.sh` and restart. The installer upgrades the driver for the running kernel and keeps your saved FPS. If this is your first install, [start here](#install-once-on-cachyos).
+
+1. Check that the console picture is visible in OBS, then close OBS completely. Leave the N64 on.
+2. Open **GV-USB2 FPS**, select your card and click **Run diagnostics (30 seconds)**.
+3. Click **OK** and keep moving through the game for 30 seconds. Try a steady camera pan or run in a circle. Avoid menus and loading screens.
+4. Open your home folder. Send the **GV-USB2-report-….txt** file shown in the completion message. Nothing uploads automatically.
+
+The test reads the card directly. It leaves your FPS setting alone and saves no pictures or sound. Reopen OBS after the test. Your OBS deinterlacing setting stays as it was.
+
+### Reading the report
+
+- **Reported capture FPS** comes from the driver setting. **Driver FPS** is measured from the timestamps on actual frames. **Application FPS** measures when the test program got those frames. For interlaced NTSC, expect about 30 captured frames per second before Yadif 2x.
+- **Intervals** show the time between frames. Look for long gaps in the driver timestamps, or gaps that only appear when the app receives frames. The report includes each frame's timing so you can check for recurring skips.
+- **iso_errors** and **urb_errors** count USB packet and transfer errors. **counter_gaps** counts packet-number mismatches. **no_buffer** counts field boundaries where the driver had no free buffer. **fields** and **odd_fields** help identify repeated field parity.
+- **Exact repeats** are byte-for-byte identical pictures. **Low motion** catches similar pictures even when analogue noise changes the pixels. Neither proves a dropped frame. Missing sequence numbers only cover buffers the driver numbered.
+
+A clean report helps narrow the search. It can't tell us what OBS or a messaging app did to a recording.
 
 ## Install once on CachyOS
 
@@ -26,7 +46,7 @@ If you use a different kernel, choose the matching headers instead. For example,
 
 If the previous install failed on CachyOS 7.4, run step 1 again to get the LLVM tools. Restart if the kernel changed. Use a fresh copy of the ZIP below. The installer removes the failed rc1 registration after a successful install if DKMS only lists it as added.
 
-[Download the ZIP](https://github.com/MarkBorazio/GV-USB2-Driver/releases/download/v0.2.0-rc.2/gvusb2-ntsc.zip) and extract it into a new folder. Open **gvusb2-ntsc**. You should see `install.sh` and `fps.py` together.
+[Download the ZIP](https://github.com/MarkBorazio/GV-USB2-Driver/releases/download/v0.3.0-rc.1/gvusb2-ntsc.zip) and extract it into a new folder. Open **gvusb2-ntsc**. You should see `install.sh` and `fps.py` together.
 
 Close OBS. Right-click an empty space in the folder, choose **Open Terminal Here**, and run:
 
@@ -36,7 +56,7 @@ sudo bash install.sh
 
 Wait for **Installed** and restart your computer. Keep the folder in case you want to uninstall later. DKMS keeps its own copy of the driver source and rebuilds it when you install a new kernel with matching headers.
 
-If the build fails, copy the compiler output printed at the end of the install. The full log is at `/var/lib/dkms/gvusb2-ntsc/0.2.0_rc2/build/make.log`.
+If the build fails, copy the compiler output printed at the end of the install. The full log is at `/var/lib/dkms/gvusb2-ntsc/0.3.0_rc1/build/make.log`.
 
 If the installer reports a conflict with another DKMS driver, stop there. Check `dkms status` before removing anything. Some packages also provide the audio driver.
 
