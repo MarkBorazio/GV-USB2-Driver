@@ -26,6 +26,7 @@
 #define GVUSB2_INPUT_MAX_VAL   1
 
 #define GVUSB2_CID_BASE			(V4L2_CID_USER_BASE | 0xf000)
+#define GVUSB2_CID_FPS_OVERRIDE		(GVUSB2_CID_BASE + 2)
 #define GVUSB2_CID_VERTICAL_START	(GVUSB2_CID_BASE + 0)
 #define GVUSB2_CID_HORIZONTAL_START	(GVUSB2_CID_BASE + 1)
 
@@ -61,6 +62,7 @@ struct gvusb2_vid {
 	unsigned int input_num;
 	unsigned int sequence;
 	v4l2_std_id standard;
+	u32 fps_override; /* FPS x 100000, zero follows the standard */
 
 	/* vb2 data */
 	struct vb2_queue vb2q;

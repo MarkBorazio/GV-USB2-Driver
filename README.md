@@ -45,3 +45,25 @@ or packet errors. This mode rejects short fields.
 Reboot to restore the installed module, or close capture apps and run
 `sudo modprobe -r gvusb2_video` then `sudo modprobe gvusb2_video`.
 No files are installed by the test.
+
+### FPS slider
+
+With the patched module loaded, install Python, Tk and v4l-utils on CachyOS
+and run the control as your normal user with access to the video device.
+
+```sh
+sudo pacman -S --needed python tk v4l-utils
+python3 fps.py
+```
+
+Select the card, use the slider or type 1–120 FPS (five decimal places),
+then click **Apply FPS**. For NTSC 240p try **N64 240p** (59.82611).
+Reopen the capture source so it queries the new rate. Match the output
+rate separately if your application requires it. **Restore default**
+returns to the exact standard fraction. The setting applies to all modes
+on this card until reset, disconnect or driver unload.
+
+This overrides the advertised V4L2 interval only. It does not resample,
+retime, or change the incoming signal. Some applications ignore the
+advertised rate. The N64 preset assumes the common progressive timing
+described in the [N64 timing reference](https://github.com/meauxdal/N64-Refresh-Rate-Reference).

@@ -53,6 +53,10 @@ void get_resolution(struct gvusb2_vid *dev, int *width, int *height)
 
 static struct v4l2_fract gvusb2_interval(struct gvusb2_vid *dev)
 {
+	u32 fps = READ_ONCE(dev->fps_override);
+
+	if (fps)
+		return (struct v4l2_fract){ 100000, fps };
 	if (dev->standard & V4L2_STD_525_60)
 		return (struct v4l2_fract){ 1001, gvusb2_is_240p(dev) ? 60000 : 30000 };
 	return (struct v4l2_fract){ 1, 25 };
@@ -63,7 +67,7 @@ static int gvusb2_parm(struct file *file, void *priv, struct v4l2_streamparm *p)
 	if (p->type != V4L2_BUF_TYPE_VIDEO_CAPTURE)
 		return -EINVAL;
 
-	/* The incoming signal fixes the rate, including on S_PARM. */
+	/* Keep the user override when applications request a rate. */
 	memset(&p->parm, 0, sizeof(p->parm));
 	p->parm.capture.timeperframe = gvusb2_interval(video_drvdata(file));
 	return 0;
@@ -274,6 +278,11 @@ static int gvusb2_s_ctrl(struct v4l2_ctrl *ctrl)
 		struct gvusb2_vid, ctrl_handler);
 
 	switch (ctrl->id) {
+	case GVUSB2_CID_FPS_OVERRIDE:
+		if (ctrl->val && ctrl->val < 100000)
+			return -ERANGE;
+		WRITE_ONCE(dev->fps_override, ctrl->val);
+		break;
 	case V4L2_CID_BRIGHTNESS:
 		i2c_smbus_write_byte_data(&dev->i2c_client, 0x10,
 			(ctrl->val + 0x80) & 0xff);
@@ -315,6 +324,18 @@ static int gvusb2_s_ctrl(struct v4l2_ctrl *ctrl)
 
 static const struct v4l2_ctrl_ops gvusb2_ctrl_ops = {
 	.s_ctrl = gvusb2_s_ctrl,
+};
+
+static const struct v4l2_ctrl_config gvusb2_ctrl_fps = {
+	.ops = &gvusb2_ctrl_ops,
+	.id = GVUSB2_CID_FPS_OVERRIDE,
+	.name = "Reported FPS x100000",
+	.type = V4L2_CTRL_TYPE_INTEGER,
+	.min = 0,
+	.max = 12000000,
+	.step = 1,
+	.def = 0,
+	.flags = V4L2_CTRL_FLAG_SLIDER,
 };
 
 static const struct v4l2_ctrl_config gvusb2_ctrl_vertical = {
@@ -602,7 +623,7 @@ int gvusb2_v4l2_register(struct gvusb2_vid *dev)
 	mutex_init(&dev->v4l2_lock);
 
 	/* make our ctrl handler */
-	ret = v4l2_ctrl_handler_init(&dev->ctrl_handler, 5);
+	ret = v4l2_ctrl_handler_init(&dev->ctrl_handler, 8);
 	if (ret < 0)
 		return ret;
 
@@ -610,6 +631,7 @@ int gvusb2_v4l2_register(struct gvusb2_vid *dev)
 	dev->v4l2_dev.ctrl_handler = &dev->ctrl_handler;
 
 	/* register controls */
+	v4l2_ctrl_new_custom(&dev->ctrl_handler, &gvusb2_ctrl_fps, NULL);
 	v4l2_ctrl_new_std(&dev->ctrl_handler, &gvusb2_ctrl_ops,
 		V4L2_CID_BRIGHTNESS, 0, 255, 1, 128);
 	v4l2_ctrl_new_std(&dev->ctrl_handler, &gvusb2_ctrl_ops,
